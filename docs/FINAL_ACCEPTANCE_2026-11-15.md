@@ -9,6 +9,6 @@
 | Grafana 页面 | 未执行 | `grafana/grafana:11.6.1` 与官方 Enterprise 同版镜像均卡在剩余层；Grafana 官方 169.7 MB 二进制下载实测速率约 20 KB/s，预计数小时，未完成哈希校验和启动。查询语句有效不代表 Grafana 页面已验收。 |
 | MySQL 备份恢复 | 通过（上一轮） | `campus-accept` 独立库中备份约 25 KB，插入临时分类后恢复；分类消失，原商品 `SOLD`、Flyway 7 条迁移保留。本轮未在用户业务库执行恢复。脚本见 `deploy/`。 |
 | 性能数据 | 通过（有边界） | 1 万条合成商品，10 VU/30 秒；MySQL 关键词搜索 p95 71.71 ms→32.53 ms，原始 k6/EXPLAIN 见 `perf/results/2026-11-14/`。空关键词优化后运行有 10 次网络超时，不作为有效性能提升证据。 |
-| GitHub Actions | 未执行 | `.github/workflows/ci.yml` 含 Java17 构建、容器与浏览器测试；本地默认 Maven 命令已通过。仓库目前没有 Git remote，且本轮未提交/推送，不能声称远端 CI 运行通过。 |
+| GitHub Actions | 未验收 | `.github/workflows/ci.yml` 含 Java17 构建、容器与浏览器测试；本地默认 Maven 命令已通过。本地验收当时尚无 Git remote；随后已发布至 GitHub，远端 CI 结果仍需单独确认，不能声称通过。 |
 
 上述验收只证明本机隔离环境可运行；没有公网 HTTPS、外部 SMTP、真实用户流量或 Grafana 页面验收。`target/final.env` 为忽略的临时测试凭据，不得提交。停止隔离环境时使用 `docker compose -p campus-final --env-file target/final.env -f docker-compose.dev.yml --profile app --profile search --profile analytics --profile monitor --profile edge stop`，保留测试卷。

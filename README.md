@@ -45,7 +45,7 @@ flowchart LR
 
 | 验证 | 实际结果与边界 |
 |---|---|
-| Java 17 构建 | 2026-11-15 `mvnw test package` 成功；114 项测试中 84 通过、30 条件跳过、0 失败。 |
+| Java 17 构建 | 2026-11-15 发布前执行 `mvnw test package` 成功；114 项测试中 82 通过、32 条件跳过、0 失败。旧验收批次的 84 通过、30 跳过见最终验收记录。 |
 | 真实容器测试 | MySQL 订单并发 6/6、MySQL/RabbitMQ/Elasticsearch 事件链路及 Kafka/Redis 行为测试均已运行；各场景见[最终验收清单](docs/FINAL_ACCEPTANCE_2026-11-15.md)。 |
 | 搜索性能 | 1 万条**合成**商品、10 VU/30 秒；MySQL 关键词接口 p95 由 71.71 ms 降至 32.53 ms。Elasticsearch 与 MySQL 排序/匹配语义不同，不直接比较吞吐；空关键词复测存在网络超时，不用于提升结论。[原始条件与结果](docs/PERFORMANCE_REPORT.md)。 |
 | 正式部署冒烟 | 正式 Dockerfile 构建的 Java 17 镜像在全新 Compose 数据卷中完成两账号注册、发布、索引、热榜、通知及成交；Prometheus 抓取与 Redis/Kafka 故障指标验证通过。Grafana 页面、远端 GitHub Actions、公网 HTTPS 均未验收。[部署记录](docs/DEPLOYMENT_GUIDE.md)。 |
