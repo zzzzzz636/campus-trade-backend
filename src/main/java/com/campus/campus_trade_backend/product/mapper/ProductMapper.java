@@ -77,6 +77,20 @@ public interface ProductMapper {
                                    @Param("sort") String sort);
 
     @Select("""
+            <script>
+            SELECT p.id, p.seller_id, u.nickname AS seller_nickname, p.category_id,
+                   c.name AS category_name, p.title, p.price, p.condition_level, p.created_at,
+                   (SELECT pi.id FROM product_image pi WHERE pi.product_id = p.id
+                    ORDER BY pi.sort_order, pi.id LIMIT 1) AS cover_image_id
+            FROM product p JOIN app_user u ON u.id = p.seller_id
+            JOIN category c ON c.id = p.category_id
+            WHERE p.status = 'ON_SALE' AND p.id IN
+            <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>
+            </script>
+            """)
+    List<ProductEntity> findOnSaleSummariesByIds(@Param("ids") List<Long> ids);
+
+    @Select("""
             SELECT p.id, p.seller_id, p.category_id, c.name AS category_name,
                    p.title, p.price, p.condition_level, p.status, p.created_at, p.updated_at,
                    (SELECT pi.id FROM product_image pi WHERE pi.product_id = p.id
@@ -88,6 +102,14 @@ public interface ProductMapper {
     List<ProductEntity> listBySeller(@Param("sellerId") long sellerId);
 
     @Select("""
+            SELECT id FROM product
+            WHERE seller_id = #{sellerId} AND id > #{afterId}
+            ORDER BY id LIMIT #{limit}
+            """)
+    List<Long> listIdsBySellerAfter(@Param("sellerId") long sellerId,
+                                    @Param("afterId") long afterId, @Param("limit") int limit);
+
+    @Select("""
             SELECT p.id, p.seller_id, u.nickname AS seller_nickname, p.category_id,
                    c.name AS category_name, p.title, p.description, p.price, p.condition_level, p.status,
                    p.version, p.created_at, p.updated_at
@@ -96,6 +118,13 @@ public interface ProductMapper {
             WHERE p.id = #{id} AND p.status = 'ON_SALE'
             """)
     ProductEntity findOnSaleById(@Param("id") long id);
+
+    @Select("""
+            SELECT p.version, u.nickname AS seller_nickname
+            FROM product p JOIN app_user u ON u.id = p.seller_id
+            WHERE p.id = #{id} AND p.status = 'ON_SALE'
+            """)
+    ProductEntity findOnSaleStamp(@Param("id") long id);
 
     @Select("""
             SELECT p.id, p.seller_id, u.nickname AS seller_nickname, p.category_id,
@@ -151,6 +180,9 @@ public interface ProductMapper {
             WHERE id = #{id} AND seller_id = #{sellerId} AND status = 'OFF_SHELF'
             """)
     int relist(@Param("id") long id, @Param("sellerId") long sellerId);
+
+    @Update("UPDATE product SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = #{id}")
+    int bumpVersion(@Param("id") long id);
 
     @Update("""
             UPDATE product SET status = 'RESERVED', version = version + 1, updated_at = CURRENT_TIMESTAMP

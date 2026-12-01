@@ -18,6 +18,7 @@ import com.campus.campus_trade_backend.order.mapper.OrderOutboxMapper;
 import com.campus.campus_trade_backend.product.entity.ProductEntity;
 import com.campus.campus_trade_backend.product.mapper.ProductMapper;
 import com.campus.campus_trade_backend.product.mapper.ProductSearchOutboxMapper;
+import com.campus.campus_trade_backend.product.service.ProductDetailCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -47,6 +48,7 @@ public class OrderService {
     private final NotificationMapper notificationMapper;
     private final OrderOutboxMapper outboxMapper;
     private final ProductSearchOutboxMapper searchOutbox;
+    private final ProductDetailCache detailCache;
     private final CancellationRequestMapper cancellationRequestMapper;
 
     @Value("${campus.order.confirmation-hours:24}")
@@ -57,13 +59,14 @@ public class OrderService {
     public OrderService(ProductMapper productMapper, OrderMapper orderMapper,
                         OrderEventMapper orderEventMapper, NotificationMapper notificationMapper,
                         CancellationRequestMapper cancellationRequestMapper, OrderOutboxMapper outboxMapper,
-                        ProductSearchOutboxMapper searchOutbox) {
+                        ProductSearchOutboxMapper searchOutbox, ProductDetailCache detailCache) {
         this.productMapper = productMapper;
         this.orderMapper = orderMapper;
         this.orderEventMapper = orderEventMapper;
         this.notificationMapper = notificationMapper;
         this.outboxMapper = outboxMapper;
         this.searchOutbox = searchOutbox;
+        this.detailCache = detailCache;
         this.cancellationRequestMapper = cancellationRequestMapper;
     }
 
@@ -99,6 +102,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品已有待处理申请或已下架");
         }
         searchOutbox.enqueue(product.getId(), "RESERVED");
+        detailCache.evictAfterCommit(product.getId());
 
         FulfillmentType fulfillment = request.fulfillmentType() == null
                 ? FulfillmentType.CAMPUS_HANDOFF : request.fulfillmentType();
@@ -213,6 +217,7 @@ public class OrderService {
             conflict("商品状态异常，确认收货已回滚");
         }
         searchOutbox.enqueue(order.getProductId(), "SOLD");
+        detailCache.evictAfterCommit(order.getProductId());
         record(orderId, buyerId, "BUYER_COMPLETED", from, "COMPLETED", null);
         notifyUser(order.getSellerId(), "ORDER_COMPLETED", orderId, "买家已确认收货，交易完成");
         log.info("订单状态转换 orderId={} actorId={} from={} to=COMPLETED", orderId, buyerId, from);
@@ -374,6 +379,7 @@ public class OrderService {
             conflict("商品状态异常，" + operation + "已回滚");
         }
         searchOutbox.enqueue(order.getProductId(), "RELEASED");
+        detailCache.evictAfterCommit(order.getProductId());
     }
 
     private OrderEntity requireOrder(long orderId) {

@@ -8,6 +8,7 @@ import com.campus.campus_trade_backend.auth.verification.VerificationService;
 import com.campus.campus_trade_backend.auth.entity.UserEntity;
 import com.campus.campus_trade_backend.auth.mapper.UserMapper;
 import com.campus.campus_trade_backend.auth.security.JwtService;
+import com.campus.campus_trade_backend.product.service.ProductDetailCache;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,13 +24,15 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final VerificationService verificationService;
+    private final ProductDetailCache detailCache;
 
     public AuthService(UserMapper userMapper, PasswordEncoder passwordEncoder, JwtService jwtService,
-                       VerificationService verificationService) {
+                       VerificationService verificationService, ProductDetailCache detailCache) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.verificationService = verificationService;
+        this.detailCache = detailCache;
     }
 
     UserResponse createVerifiedUser(RegisterRequest request) {
@@ -66,10 +69,12 @@ public class AuthService {
         return toResponse(user);
     }
 
+    @Transactional
     public UserResponse updateNickname(long userId, String nickname) {
         if (userMapper.updateNickname(userId, nickname.trim()) != 1) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号不可用");
         }
+        detailCache.evictSellerAfterCommit(userId);
         return getCurrent(userId);
     }
 

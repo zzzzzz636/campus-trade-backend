@@ -1,0 +1,148 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /scripts/k6-product-detail-cache.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 10 max VUs, 50s max duration (incl. graceful stop):
+              * read: 10 looping VUs for 20s (gracefulStop: 30s)
+
+
+running (01.0s), 10/10 VUs, 2535 complete and 0 interrupted iterations
+read   [   5% ] 10 VUs  01.0s/20s
+
+running (02.0s), 10/10 VUs, 3390 complete and 0 interrupted iterations
+read   [  10% ] 10 VUs  02.0s/20s
+
+running (03.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  15% ] 10 VUs  03.0s/20s
+
+running (04.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  20% ] 10 VUs  04.0s/20s
+
+running (05.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  25% ] 10 VUs  05.0s/20s
+
+running (06.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  30% ] 10 VUs  06.0s/20s
+
+running (07.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  35% ] 10 VUs  07.0s/20s
+
+running (08.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  40% ] 10 VUs  08.0s/20s
+
+running (09.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  45% ] 10 VUs  09.0s/20s
+
+running (10.0s), 10/10 VUs, 3700 complete and 0 interrupted iterations
+read   [  50% ] 10 VUs  10.0s/20s
+time="2026-11-23T11:51:55Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1217\": request timeout"
+time="2026-11-23T11:51:55Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1087\": request timeout"
+time="2026-11-23T11:51:55Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1185\": request timeout"
+time="2026-11-23T11:51:56Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1165\": request timeout"
+time="2026-11-23T11:51:56Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1198\": request timeout"
+
+running (11.0s), 10/10 VUs, 4387 complete and 0 interrupted iterations
+read   [  55% ] 10 VUs  11.0s/20s
+time="2026-11-23T11:51:56Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1124\": request timeout"
+time="2026-11-23T11:51:56Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1293\": request timeout"
+time="2026-11-23T11:51:56Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1122\": request timeout"
+time="2026-11-23T11:51:56Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1061\": request timeout"
+
+running (12.0s), 10/10 VUs, 6271 complete and 0 interrupted iterations
+read   [  60% ] 10 VUs  12.0s/20s
+time="2026-11-23T11:51:57Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1274\": request timeout"
+
+running (13.0s), 10/10 VUs, 9046 complete and 0 interrupted iterations
+read   [  65% ] 10 VUs  13.0s/20s
+
+running (14.0s), 10/10 VUs, 12007 complete and 0 interrupted iterations
+read   [  70% ] 10 VUs  14.0s/20s
+
+running (15.0s), 10/10 VUs, 14868 complete and 0 interrupted iterations
+read   [  75% ] 10 VUs  15.0s/20s
+
+running (16.0s), 10/10 VUs, 16915 complete and 0 interrupted iterations
+read   [  80% ] 10 VUs  16.0s/20s
+
+running (17.0s), 10/10 VUs, 17480 complete and 0 interrupted iterations
+read   [  85% ] 10 VUs  17.0s/20s
+
+running (18.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read   [  90% ] 10 VUs  18.0s/20s
+
+running (19.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read   [  95% ] 10 VUs  19.0s/20s
+
+running (20.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read   [ 100% ] 10 VUs  20.0s/20s
+
+running (21.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+
+running (22.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+
+running (23.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+
+running (24.0s), 10/10 VUs, 17610 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1152\": request timeout"
+
+running (25.0s), 09/10 VUs, 17611 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1091\": request timeout"
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1220\": request timeout"
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1186\": request timeout"
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1179\": request timeout"
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1169\": request timeout"
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1122\": request timeout"
+time="2026-11-23T11:52:10Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1245\": request timeout"
+
+running (26.0s), 02/10 VUs, 17618 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+time="2026-11-23T11:52:11Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1043\": request timeout"
+
+running (27.0s), 01/10 VUs, 17619 complete and 0 interrupted iterations
+read ↓ [ 100% ] 10 VUs  20s
+time="2026-11-23T11:52:12Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1137\": request timeout"
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 17620  646.611489/s
+    checks_succeeded...: 99.88% 17600 out of 17620
+    checks_failed......: 0.11%  20 out of 17620
+
+    ✗ detail 200
+      ↳  99% — ✓ 17600 / ✗ 20
+
+    HTTP
+    http_req_duration..............: avg=3.12ms  min=0s     med=3.09ms p(90)=3.94ms p(95)=4.32ms p(99)=5.37ms max=7.93ms
+      { expected_response:true }...: avg=3.12ms  min=1.52ms med=3.09ms p(90)=3.94ms p(95)=4.32ms p(99)=5.37ms max=7.93ms
+    http_req_failed................: 0.11%  20 out of 17620
+    http_reqs......................: 17620  646.611489/s
+
+    EXECUTION
+    iteration_duration.............: avg=14.58ms min=1.58ms med=3.19ms p(90)=4.09ms p(95)=4.49ms p(99)=5.6ms  max=10s   
+    iterations.....................: 17620  646.611489/s
+    vus............................: 1      min=1           max=10
+    vus_max........................: 10     min=10          max=10
+
+    NETWORK
+    data_received..................: 18 MB  649 kB/s
+    data_sent......................: 1.7 MB 64 kB/s
+
+
+
+
+running (27.2s), 00/10 VUs, 17620 complete and 0 interrupted iterations
+read ✓ [ 100% ] 10 VUs  20s

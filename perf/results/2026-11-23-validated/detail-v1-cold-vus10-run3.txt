@@ -1,0 +1,44 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /scripts/k6-product-detail-cache.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 10 max VUs, 2m30s max duration (incl. graceful stop):
+              * read: 300 iterations shared among 10 VUs (maxDuration: 2m0s, gracefulStop: 30s)
+
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 300     1002.874469/s
+    checks_succeeded...: 100.00% 300 out of 300
+    checks_failed......: 0.00%   0 out of 300
+
+    ✓ detail 200
+
+    HTTP
+    http_req_duration..............: avg=9.62ms min=6.6ms  med=9.74ms p(90)=11.82ms p(95)=12.06ms p(99)=12.42ms max=12.48ms
+      { expected_response:true }...: avg=9.62ms min=6.6ms  med=9.74ms p(90)=11.82ms p(95)=12.06ms p(99)=12.42ms max=12.48ms
+    http_req_failed................: 0.00%  0 out of 300
+    http_reqs......................: 300    1002.874469/s
+
+    EXECUTION
+    iteration_duration.............: avg=9.92ms min=6.72ms med=9.85ms p(90)=12.15ms p(95)=12.52ms p(99)=16.43ms max=16.74ms
+    iterations.....................: 300    1002.874469/s
+
+    NETWORK
+    data_received..................: 301 kB 1.0 MB/s
+    data_sent......................: 30 kB  99 kB/s
+
+
+
+
+running (0m00.3s), 00/10 VUs, 300 complete and 0 interrupted iterations
+read ✓ [ 100% ] 10 VUs  0m00.3s/2m0s  300/300 shared iters

@@ -1,0 +1,171 @@
+package com.campus.campus_trade_backend.product.service;
+
+import com.campus.campus_trade_backend.product.dto.ProductDetailResponse;
+import com.campus.campus_trade_backend.product.entity.ProductEntity;
+import com.campus.campus_trade_backend.product.mapper.ProductMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
+
+/** 仅保存公开在售详情。命中时用 MySQL 的状态与版本做轻量校验，防止删除失败或旧值回填泄露下架商品。 */
+@Component
+public class ProductDetailCache {
+    private static final Logger log = LoggerFactory.getLogger(ProductDetailCache.class);
+    private static final String EMPTY = "#missing";
+    private static final DefaultRedisScript<Long> UNLOCK = new DefaultRedisScript<>(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+            Long.class);
+    private final StringRedisTemplate redis;
+    private final ObjectMapper json;
+    private final ProductMapper products;
+    private final boolean enabled;
+    private final long redisCooldownNanos;
+    private volatile long skipRedisUntil;
+
+    @Autowired
+    public ProductDetailCache(StringRedisTemplate redis, ObjectMapper json, ProductMapper products,
+                              @Value("${campus.product.detail-cache.enabled:false}") boolean enabled,
+                              @Value("${campus.product.detail-cache.redis-cooldown:5s}") Duration redisCooldown) {
+        this.redis = redis;
+        this.json = json;
+        this.products = products;
+        this.enabled = enabled;
+        this.redisCooldownNanos = redisCooldown.toNanos();
+    }
+
+    public Optional<ProductDetailResponse> get(long id, Supplier<Optional<ProductDetailResponse>> loader) {
+        if (!enabled || skipRedisUntil != 0 && System.nanoTime() - skipRedisUntil < 0) return loader.get();
+        String key = "campus:product:detail:v1:" + id;
+        Optional<ProductDetailResponse> cached;
+        try { cached = read(key, id); }
+        catch (CacheUnavailable unavailable) { return loader.get(); }
+        if (cached != null) return cached;
+
+        String lockKey = key + ":lock";
+        String token = UUID.randomUUID().toString();
+        boolean locked;
+        try {
+            locked = Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(lockKey, token, Duration.ofSeconds(5)));
+        } catch (RuntimeException unavailable) {
+            log.warn("商品详情缓存不可用，回源 MySQL", unavailable);
+            markUnavailable();
+            return loader.get();
+        }
+        if (!locked) {
+            for (int attempt = 0; attempt < 4; attempt++) {
+                try { Thread.sleep(40L * (attempt + 1)); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return loader.get();
+                }
+                try { cached = read(key, id); }
+                catch (CacheUnavailable unavailable) { return loader.get(); }
+                if (cached != null) return cached;
+            }
+            // 锁持有者超时/崩溃时仍能读取；这里不写缓存，避免并发回填。
+            return loader.get();
+        }
+        try {
+            try { cached = read(key, id); }
+            catch (CacheUnavailable unavailable) { return loader.get(); }
+            if (cached != null) return cached;
+            Optional<ProductDetailResponse> loaded = loader.get();
+            if (loaded.isPresent()) {
+                if (!isCurrent(loaded.get(), id)) loaded = loader.get();
+            }
+            try {
+                if (loaded.isPresent() && isCurrent(loaded.get(), id)) {
+                    redis.opsForValue().set(key, json.writeValueAsString(loaded.get()),
+                            Duration.ofSeconds(300 + ThreadLocalRandom.current().nextInt(121)));
+                } else if (loaded.isEmpty()) {
+                    redis.opsForValue().set(key, EMPTY,
+                            Duration.ofSeconds(20 + ThreadLocalRandom.current().nextInt(11)));
+                }
+            } catch (RuntimeException unavailable) {
+                log.warn("商品详情缓存写入失败，已使用 MySQL 结果", unavailable);
+                markUnavailable();
+            }
+            return loaded;
+        } finally {
+            try { redis.execute(UNLOCK, List.of(lockKey), token); }
+            catch (RuntimeException unavailable) {
+                log.warn("商品详情缓存锁释放失败，等待 TTL 自动恢复", unavailable);
+                markUnavailable();
+            }
+        }
+    }
+
+    private Optional<ProductDetailResponse> read(String key, long id) {
+        String raw;
+        try {
+            raw = redis.opsForValue().get(key);
+        } catch (RuntimeException unavailable) {
+            log.warn("商品详情缓存读取失败，回源 MySQL", unavailable);
+            markUnavailable();
+            throw new CacheUnavailable();
+        }
+        if (raw == null) return null;
+        if (EMPTY.equals(raw)) return Optional.empty();
+        ProductDetailResponse value;
+        try { value = json.readValue(raw, ProductDetailResponse.class); }
+        catch (RuntimeException corrupt) {
+            log.warn("商品详情缓存格式错误，回源 MySQL", corrupt);
+            deleteQuietly(key);
+            return null;
+        }
+        if (value != null && isCurrent(value, id)) return Optional.of(value);
+        deleteQuietly(key);
+        return null;
+    }
+
+    private boolean isCurrent(ProductDetailResponse value, long id) {
+        if (!Objects.equals(value.id(), id) || !"ON_SALE".equals(value.status())) return false;
+        ProductEntity stamp = products.findOnSaleStamp(id);
+        return stamp != null && Objects.equals(value.version(), stamp.getVersion())
+                && Objects.equals(value.sellerNickname(), stamp.getSellerNickname());
+    }
+
+    public void evictAfterCommit(long id) {
+        if (!enabled) return;
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { evict(id); }
+            });
+        } else evict(id);
+    }
+
+    private void evict(long id) {
+        deleteQuietly("campus:product:detail:v1:" + id);
+    }
+
+    private void deleteQuietly(String key) {
+        try { redis.delete(key); }
+        catch (RuntimeException unavailable) {
+            // 删除失败时，下次命中仍要用 MySQL 版本/在售条件校验；TTL 兜底。
+            log.warn("商品详情缓存删除失败 key={}", key, unavailable);
+            markUnavailable();
+        }
+    }
+
+    private void markUnavailable() {
+        skipRedisUntil = System.nanoTime() + redisCooldownNanos;
+    }
+
+    private static class CacheUnavailable extends RuntimeException { }
+}

@@ -1,5 +1,6 @@
 -- ONLY run against an isolated, disposable performance database after Flyway migrations.
 -- Generates exactly 10,000 synthetic ON_SALE products; never run on the user's business database.
+SET NAMES utf8mb4;
 CREATE TEMPORARY TABLE perf_digit0 (d INT PRIMARY KEY);
 INSERT INTO perf_digit0 (d) VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9);
 CREATE TEMPORARY TABLE perf_digit1 AS SELECT d FROM perf_digit0;

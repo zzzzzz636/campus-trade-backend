@@ -47,3 +47,7 @@
 - 停止 Broker 后一次商品详情请求仍为 HTTP 200，约 209 ms，后台 `campus_kafka_producer_failed_total` 增至 1；Broker 恢复后新事件重新进入热榜。故障期间的行为事件按设计**会丢弃**，订单和商品数据不受影响。
 
 原始数据与 Kafka Lag 输出位于 [同日结果目录](../perf/results/2026-11-14)。尚未进行多商品多分区、不同消息大小、多个实例和多轮重复测试，因此不宣称 Kafka 最大 TPS 或大规模可用性。
+
+## 商品详情 Redis 缓存实测（2026-11-23）
+
+最新一轮商品详情缓存重构（A 关闭缓存 / B 原版缓存 / C Lua `generation` 优化版缓存）的三轮冷热读对照实验与 Redis 故障注入结果见 [商品详情 Redis 缓存重构与验证](REDIS_CACHE_REDESIGN.md)，原始数据位于 [perf/results/2026-11-23-validated](../perf/results/2026-11-23-validated)。

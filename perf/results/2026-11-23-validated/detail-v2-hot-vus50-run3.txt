@@ -1,0 +1,209 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /scripts/k6-product-detail-cache.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 50 max VUs, 50s max duration (incl. graceful stop):
+              * read: 50 looping VUs for 20s (gracefulStop: 30s)
+
+
+running (01.0s), 50/50 VUs, 9634 complete and 0 interrupted iterations
+read   [   5% ] 50 VUs  01.0s/20s
+
+running (02.0s), 50/50 VUs, 14379 complete and 0 interrupted iterations
+read   [  10% ] 50 VUs  02.0s/20s
+
+running (03.0s), 50/50 VUs, 15862 complete and 0 interrupted iterations
+read   [  15% ] 50 VUs  03.0s/20s
+
+running (04.0s), 50/50 VUs, 17108 complete and 0 interrupted iterations
+read   [  20% ] 50 VUs  04.0s/20s
+
+running (05.0s), 50/50 VUs, 17400 complete and 0 interrupted iterations
+read   [  25% ] 50 VUs  05.0s/20s
+
+running (06.0s), 50/50 VUs, 17400 complete and 0 interrupted iterations
+read   [  30% ] 50 VUs  06.0s/20s
+
+running (07.0s), 50/50 VUs, 17400 complete and 0 interrupted iterations
+read   [  35% ] 50 VUs  07.0s/20s
+
+running (08.0s), 50/50 VUs, 17400 complete and 0 interrupted iterations
+read   [  40% ] 50 VUs  08.0s/20s
+
+running (09.0s), 50/50 VUs, 17400 complete and 0 interrupted iterations
+read   [  45% ] 50 VUs  09.0s/20s
+
+running (10.0s), 50/50 VUs, 17400 complete and 0 interrupted iterations
+read   [  50% ] 50 VUs  10.0s/20s
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1128\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1151\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1102\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1221\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1115\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1109\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1279\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1068\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1014\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1088\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1242\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1092\": request timeout"
+time="2026-11-23T12:00:01Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1086\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1232\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1134\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1010\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1239\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1210\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1249\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1120\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1023\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1200\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1144\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1056\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1178\": request timeout"
+
+running (11.0s), 50/50 VUs, 25310 complete and 0 interrupted iterations
+read   [  55% ] 50 VUs  11.0s/20s
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1137\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1143\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1151\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1001\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1175\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1178\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1259\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1265\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1220\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1063\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1059\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1018\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1178\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1246\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1107\": request timeout"
+time="2026-11-23T12:00:02Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1134\": request timeout"
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1039\": request timeout"
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1070\": request timeout"
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1271\": request timeout"
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1219\": request timeout"
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1289\": request timeout"
+
+running (12.0s), 50/50 VUs, 36958 complete and 0 interrupted iterations
+read   [  60% ] 50 VUs  12.0s/20s
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1120\": request timeout"
+time="2026-11-23T12:00:03Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1292\": request timeout"
+
+running (13.0s), 50/50 VUs, 49105 complete and 0 interrupted iterations
+read   [  65% ] 50 VUs  13.0s/20s
+time="2026-11-23T12:00:05Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1067\": request timeout"
+
+running (14.0s), 50/50 VUs, 61383 complete and 0 interrupted iterations
+read   [  70% ] 50 VUs  14.0s/20s
+time="2026-11-23T12:00:06Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1064\": request timeout"
+
+running (15.0s), 50/50 VUs, 73230 complete and 0 interrupted iterations
+read   [  75% ] 50 VUs  15.0s/20s
+
+running (16.0s), 50/50 VUs, 85810 complete and 0 interrupted iterations
+read   [  80% ] 50 VUs  16.0s/20s
+
+running (17.0s), 50/50 VUs, 98418 complete and 0 interrupted iterations
+read   [  85% ] 50 VUs  17.0s/20s
+
+running (18.0s), 50/50 VUs, 111162 complete and 0 interrupted iterations
+read   [  90% ] 50 VUs  18.0s/20s
+
+running (19.0s), 50/50 VUs, 123065 complete and 0 interrupted iterations
+read   [  95% ] 50 VUs  19.0s/20s
+
+running (20.0s), 50/50 VUs, 133358 complete and 0 interrupted iterations
+read   [ 100% ] 50 VUs  20.0s/20s
+
+running (21.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (22.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (23.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (24.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (25.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (26.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (27.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+
+running (28.0s), 25/50 VUs, 133539 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1079\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1114\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1148\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1010\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1232\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1116\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1112\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1096\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1070\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1069\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1286\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1106\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1237\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1068\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1085\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1036\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1218\": request timeout"
+
+running (29.0s), 08/50 VUs, 133556 complete and 0 interrupted iterations
+read ↓ [ 100% ] 50 VUs  20s
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1049\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1232\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1097\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1116\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1079\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1105\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1299\": request timeout"
+time="2026-11-23T12:00:20Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1289\": request timeout"
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 133564 4577.331529/s
+    checks_succeeded...: 99.94% 133489 out of 133564
+    checks_failed......: 0.05%  75 out of 133564
+
+    ✗ detail 200
+      ↳  99% — ✓ 133489 / ✗ 75
+
+    HTTP
+    http_req_duration..............: avg=3.39ms min=0s       med=3.44ms p(90)=4.6ms  p(95)=5.06ms p(99)=6.28ms max=56.47ms
+      { expected_response:true }...: avg=3.4ms  min=985.65µs med=3.44ms p(90)=4.6ms  p(95)=5.06ms p(99)=6.28ms max=56.47ms
+    http_req_failed................: 0.05%  75 out of 133564
+    http_reqs......................: 133564 4577.331529/s
+
+    EXECUTION
+    iteration_duration.............: avg=9.13ms min=1.03ms   med=3.54ms p(90)=4.75ms p(95)=5.25ms p(99)=6.69ms max=10s    
+    iterations.....................: 133564 4577.331529/s
+    vus............................: 8      min=8            max=50
+    vus_max........................: 50     min=50           max=50
+
+    NETWORK
+    data_received..................: 134 MB 4.6 MB/s
+    data_sent......................: 13 MB  453 kB/s
+
+
+
+
+running (29.2s), 00/50 VUs, 133564 complete and 0 interrupted iterations
+read ✓ [ 100% ] 50 VUs  20s

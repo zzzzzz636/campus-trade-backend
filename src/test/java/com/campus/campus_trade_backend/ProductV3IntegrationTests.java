@@ -10,6 +10,7 @@ import com.campus.campus_trade_backend.order.service.OrderService;
 import com.campus.campus_trade_backend.product.dto.ConditionLevel;
 import com.campus.campus_trade_backend.product.dto.CreateProductRequest;
 import com.campus.campus_trade_backend.product.service.ProductService;
+import com.campus.campus_trade_backend.product.mapper.ProductMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ProductV3IntegrationTests {
     @Autowired MockMvc mvc;
     @Autowired ProductService productService;
+    @Autowired ProductMapper productMapper;
     @Autowired OrderService orderService;
     @Autowired VerificationService verificationService;
     @Autowired RegistrationService registrationService;
@@ -65,6 +67,16 @@ class ProductV3IntegrationTests {
                 .andExpect(jsonPath("$.items[0].id").value(middle))
                 .andExpect(jsonPath("$.items[0].categoryName").value("数码与电器"))
                 .andExpect(jsonPath("$.items[0].createdAt").isNotEmpty());
+    }
+
+    @Test
+    void batchSummaryQueryExcludesNonPublicProducts() {
+        long visible = productService.create(product(1L, "批量查询教材", "30.00"), 1L);
+        long down = productService.create(product(1L, "已下架教材", "20.00"), 1L);
+        productService.takeDown(down, 1L);
+        var rows = productMapper.findOnSaleSummariesByIds(java.util.List.of(visible, down));
+        assertEquals(1, rows.size());
+        assertEquals(visible, rows.get(0).getId());
     }
 
     @Test

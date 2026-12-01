@@ -1,0 +1,89 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /scripts/k6-product-detail-cache.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 50 max VUs, 2m30s max duration (incl. graceful stop):
+              * read: 300 iterations shared among 50 VUs (maxDuration: 2m0s, gracefulStop: 30s)
+
+
+running (0m01.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m01.0s/2m0s  288/300 shared iters
+
+running (0m02.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m02.0s/2m0s  288/300 shared iters
+
+running (0m03.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m03.0s/2m0s  288/300 shared iters
+
+running (0m04.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m04.0s/2m0s  288/300 shared iters
+
+running (0m05.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m05.0s/2m0s  288/300 shared iters
+
+running (0m06.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m06.0s/2m0s  288/300 shared iters
+
+running (0m07.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m07.0s/2m0s  288/300 shared iters
+
+running (0m08.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m08.0s/2m0s  288/300 shared iters
+
+running (0m09.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m09.0s/2m0s  288/300 shared iters
+
+running (0m10.0s), 12/50 VUs, 288 complete and 0 interrupted iterations
+read   [  96% ] 50 VUs  0m10.0s/2m0s  288/300 shared iters
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1008\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1006\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1010\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1007\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1014\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1025\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1009\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1034\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1037\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1045\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1041\": request timeout"
+time="2026-11-23T11:48:31Z" level=warning msg="Request Failed" error="Get \"http://host.docker.internal:18080/api/products/1040\": request timeout"
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 300    29.991844/s
+    checks_succeeded...: 96.00% 288 out of 300
+    checks_failed......: 4.00%  12 out of 300
+
+    ✗ detail 200
+      ↳  96% — ✓ 288 / ✗ 12
+
+    HTTP
+    http_req_duration..............: avg=11.41ms  min=0s     med=9.91ms  p(90)=18.59ms p(95)=22.65ms p(99)=28.9ms  max=41.62ms
+      { expected_response:true }...: avg=11.88ms  min=4.22ms med=10.11ms p(90)=18.66ms p(95)=22.74ms p(99)=29.13ms max=41.62ms
+    http_req_failed................: 4.00%  12 out of 300
+    http_reqs......................: 300    29.991844/s
+
+    EXECUTION
+    iteration_duration.............: avg=412.52ms min=4.46ms med=11.81ms p(90)=23.5ms  p(95)=30.63ms p(99)=10s     max=10s    
+    iterations.....................: 300    29.991844/s
+    vus............................: 12     min=12        max=12
+    vus_max........................: 50     min=50        max=50
+
+    NETWORK
+    data_received..................: 289 kB 29 kB/s
+    data_sent......................: 29 kB  2.9 kB/s
+
+
+
+
+running (0m10.0s), 00/50 VUs, 300 complete and 0 interrupted iterations
+read ✓ [ 100% ] 50 VUs  0m10.0s/2m0s  300/300 shared iters

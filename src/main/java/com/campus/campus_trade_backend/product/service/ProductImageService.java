@@ -31,11 +31,14 @@ public class ProductImageService {
     private final ProductMapper productMapper;
     private final ProductImageMapper imageMapper;
     private final FileStorage storage;
+    private final ProductDetailCache detailCache;
 
-    public ProductImageService(ProductMapper productMapper, ProductImageMapper imageMapper, FileStorage storage) {
+    public ProductImageService(ProductMapper productMapper, ProductImageMapper imageMapper, FileStorage storage,
+                               ProductDetailCache detailCache) {
         this.productMapper = productMapper;
         this.imageMapper = imageMapper;
         this.storage = storage;
+        this.detailCache = detailCache;
     }
 
     @Transactional
@@ -69,6 +72,8 @@ public class ProductImageService {
             image.setSortOrder(nextSortOrder + index);
             imageMapper.insert(image);
         }
+        productMapper.bumpVersion(productId);
+        detailCache.evictAfterCommit(productId);
         return list(productId);
     }
 
@@ -82,6 +87,8 @@ public class ProductImageService {
         if (imageMapper.delete(imageId, productId) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品图片删除失败，请重试");
         }
+        productMapper.bumpVersion(productId);
+        detailCache.evictAfterCommit(productId);
         deleteAfterCommit(image.getStorageKey());
     }
 

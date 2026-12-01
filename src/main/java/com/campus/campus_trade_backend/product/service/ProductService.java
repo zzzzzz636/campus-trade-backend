@@ -29,13 +29,16 @@ public class ProductService {
     private final CategoryMapper categoryMapper;
     private final ProductImageMapper productImageMapper;
     private final ProductSearchOutboxMapper searchOutbox;
+    private final ProductDetailCache detailCache;
 
     public ProductService(ProductMapper productMapper, CategoryMapper categoryMapper,
-                          ProductImageMapper productImageMapper, ProductSearchOutboxMapper searchOutbox) {
+                          ProductImageMapper productImageMapper, ProductSearchOutboxMapper searchOutbox,
+                          ProductDetailCache detailCache) {
         this.productMapper = productMapper;
         this.categoryMapper = categoryMapper;
         this.productImageMapper = productImageMapper;
         this.searchOutbox = searchOutbox;
+        this.detailCache = detailCache;
     }
 
     public ProductsPageResponse list(int page, int size) {
@@ -75,15 +78,19 @@ public class ProductService {
                 .toList();
     }
 
+    public List<ProductSummaryResponse> findOnSaleSummariesByIds(List<Long> ids) {
+        return ids.isEmpty() ? List.of() : productMapper.findOnSaleSummariesByIds(ids)
+                .stream().map(ProductService::toSummary).toList();
+    }
+
     public Optional<ProductDetailResponse> findById(long id) {
-        return Optional.ofNullable(productMapper.findOnSaleById(id)).map(this::toDetail);
+        return detailCache.get(id, () -> Optional.ofNullable(productMapper.findOnSaleById(id)).map(this::toDetail));
     }
 
     public Optional<ProductDetailResponse> findVisibleById(long id, Long viewerId) {
-        ProductEntity product = viewerId == null
-                ? productMapper.findOnSaleById(id)
-                : productMapper.findVisibleById(id, viewerId);
-        return Optional.ofNullable(product).map(this::toDetail);
+        Optional<ProductDetailResponse> publicDetail = findById(id);
+        if (publicDetail.isPresent() || viewerId == null) return publicDetail;
+        return Optional.ofNullable(productMapper.findVisibleById(id, viewerId)).map(this::toDetail);
     }
 
     @Transactional
@@ -94,6 +101,7 @@ public class ProductService {
         product.setSellerId(sellerId);
         productMapper.insert(product);
         searchOutbox.enqueue(product.getId(), "CREATED");
+        detailCache.evictAfterCommit(product.getId());
         return product.getId();
     }
 
@@ -116,6 +124,7 @@ public class ProductService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品信息或状态已变化，请刷新后重试");
         }
         searchOutbox.enqueue(id, "UPDATED");
+        detailCache.evictAfterCommit(id);
         ProductEntity updated = productMapper.findVisibleById(id, sellerId);
         if (updated == null) {
             throw new IllegalStateException("商品更新后无法读取：" + id);
@@ -139,6 +148,7 @@ public class ProductService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品当前无法下架");
         }
         searchOutbox.enqueue(id, "OFF_SHELF");
+        detailCache.evictAfterCommit(id);
     }
 
     @Transactional
@@ -152,6 +162,7 @@ public class ProductService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "只有已下架商品可以重新上架");
         }
         searchOutbox.enqueue(id, "RELISTED");
+        detailCache.evictAfterCommit(id);
     }
 
     private static ProductSummaryResponse toSummary(ProductEntity product) {

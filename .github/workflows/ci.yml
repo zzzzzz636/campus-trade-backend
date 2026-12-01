@@ -36,7 +36,7 @@ jobs:
           java-version: '17'
           cache: maven
       - name: Run MySQL Testcontainers and real Redis/SMTP integration tests
-        run: bash ./mvnw -B '-Dcampus.mysql.tests=true' '-Dcampus.rabbit.tests=true' '-Dtest=MySqlOrderConcurrencyIntegrationTests,MySqlOrderIdempotencyRaceTests,RabbitOrderOutboxIntegrationTests,DockerMailRedisIntegrationTests' test
+        run: bash ./mvnw -B '-Dcampus.mysql.tests=true' '-Dcampus.rabbit.tests=true' '-Dcampus.cache.tests=true' '-Dtest=MySqlOrderConcurrencyIntegrationTests,MySqlOrderIdempotencyRaceTests,RabbitOrderOutboxIntegrationTests,DockerMailRedisIntegrationTests,MySqlRedisProductCacheIntegrationTests' test
 
   search-events:
     runs-on: ubuntu-latest
