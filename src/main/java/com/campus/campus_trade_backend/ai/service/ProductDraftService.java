@@ -19,4 +19,9 @@ public class ProductDraftService {
         rateLimiter.check(userId);
         return aiClient.generate(request);
     }
+
+    /** 供已通过入口限流的 AgentService 内部工具复用，避免单次对话重复扣减额度。 */
+    public ProductDraftSuggestion suggestForAgent(ProductDraftRequest request) {
+        return aiClient.generate(request);
+    }
 }

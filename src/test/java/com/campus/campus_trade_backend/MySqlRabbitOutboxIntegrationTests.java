@@ -40,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "CAMPUS_DB_PASSWORD=integration-test-only",
         "CAMPUS_JWT_SECRET=QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
         "campus.rabbit.enabled=true", "campus.rabbit.scan-ms=600000",
+        "campus.search.outbox.enabled=true",
         "spring.data.redis.url=redis://127.0.0.1:6379"
 })
 class MySqlRabbitOutboxIntegrationTests {

@@ -158,6 +158,21 @@ class AiAgentIntegrationTests {
     }
 
     @Test
+    void draftToolInsideAgentConsumesSingleRateLimitPermit() throws Exception {
+        User user = user();
+        toolName.set("generateProductDraft");
+        arguments.set("{\"rawTitle\":\"旧教材\",\"rawDescription\":\"书页完整，校内面交\",\"conditionLevel\":\"GOOD\"}");
+        for (int attempt = 0; attempt < 5; attempt++) {
+            JsonNode reply = chat(user.token(), "帮我整理草稿 " + attempt, null);
+            assertEquals("整理后的教材", reply.path("draft").path("title").asString());
+        }
+        mvc.perform(post("/api/ai/agent/chat").header("Authorization", "Bearer " + user.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(new Chat("第 6 次请求应被限流", null))))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void invalidToolNameIsRejectedBeforeAnyBusinessAccess() throws Exception {
         User user = user();
         toolName.set("executeSql");

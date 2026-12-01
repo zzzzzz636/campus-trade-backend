@@ -12,6 +12,7 @@ import com.campus.campus_trade_backend.category.mapper.CategoryMapper;
 import com.campus.campus_trade_backend.product.dto.CreateProductRequest;
 import com.campus.campus_trade_backend.product.dto.ProductSort;
 import com.campus.campus_trade_backend.product.dto.UpdateProductRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,9 @@ public class ProductService {
     private final ProductImageMapper productImageMapper;
     private final ProductSearchOutboxMapper searchOutbox;
     private final ProductDetailCache detailCache;
+
+    @Value("${campus.search.outbox.enabled:${campus.search.enabled:false}}")
+    private boolean searchOutboxEnabled;
 
     public ProductService(ProductMapper productMapper, CategoryMapper categoryMapper,
                           ProductImageMapper productImageMapper, ProductSearchOutboxMapper searchOutbox,
@@ -100,7 +104,7 @@ public class ProductService {
                 request.price(), request.conditionLevel().name());
         product.setSellerId(sellerId);
         productMapper.insert(product);
-        searchOutbox.enqueue(product.getId(), "CREATED");
+        enqueueSearchEvent(product.getId(), "CREATED");
         detailCache.evictAfterCommit(product.getId());
         return product.getId();
     }
@@ -123,7 +127,7 @@ public class ProductService {
         if (productMapper.updateOnSale(id, sellerId, request.version(), changes) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品信息或状态已变化，请刷新后重试");
         }
-        searchOutbox.enqueue(id, "UPDATED");
+        enqueueSearchEvent(id, "UPDATED");
         detailCache.evictAfterCommit(id);
         ProductEntity updated = productMapper.findVisibleById(id, sellerId);
         if (updated == null) {
@@ -147,7 +151,7 @@ public class ProductService {
         if (!"ON_SALE".equals(product.getStatus()) || productMapper.takeDown(id, sellerId) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品当前无法下架");
         }
-        searchOutbox.enqueue(id, "OFF_SHELF");
+        enqueueSearchEvent(id, "OFF_SHELF");
         detailCache.evictAfterCommit(id);
     }
 
@@ -161,8 +165,12 @@ public class ProductService {
         if (!"OFF_SHELF".equals(product.getStatus()) || productMapper.relist(id, sellerId) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "只有已下架商品可以重新上架");
         }
-        searchOutbox.enqueue(id, "RELISTED");
+        enqueueSearchEvent(id, "RELISTED");
         detailCache.evictAfterCommit(id);
+    }
+
+    private void enqueueSearchEvent(long productId, String type) {
+        if (searchOutboxEnabled) searchOutbox.enqueue(productId, type);
     }
 
     private static ProductSummaryResponse toSummary(ProductEntity product) {

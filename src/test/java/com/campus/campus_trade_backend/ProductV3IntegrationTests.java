@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +42,7 @@ class ProductV3IntegrationTests {
     @Autowired RegistrationService registrationService;
     @Autowired LocalConsoleMailSender localMail;
     @Autowired AuthService authService;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void filtersSortsAndReturnsCategoryAndTimeMetadata() throws Exception {
@@ -141,6 +143,16 @@ class ProductV3IntegrationTests {
         mvc.perform(get("/api/products").param("minPrice", "not-a-number"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("请求参数格式不正确：minPrice"));
+    }
+
+    @Test
+    void disabledSearchDoesNotAccumulateProductSearchOutboxRows() {
+        Session seller = register("关闭搜索卖家");
+        long productId = productService.create(product(1L, "无需索引的商品", "25.00"), seller.id());
+        productService.takeDown(productId, seller.id());
+        productService.relist(productId, seller.id());
+        assertEquals(0L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM product_search_outbox WHERE product_id = ?", Long.class, productId));
     }
 
     private CreateProductRequest product(long categoryId, String title, String price) {

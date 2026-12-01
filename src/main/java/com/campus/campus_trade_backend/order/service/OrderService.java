@@ -59,6 +59,8 @@ public class OrderService {
     private long confirmationHours;
     @Value("${campus.rabbit.enabled:false}")
     private boolean rabbitEnabled;
+    @Value("${campus.search.outbox.enabled:${campus.search.enabled:false}}")
+    private boolean searchOutboxEnabled;
 
     public OrderService(ProductMapper productMapper, OrderMapper orderMapper,
                         OrderEventMapper orderEventMapper, NotificationMapper notificationMapper,
@@ -108,7 +110,7 @@ public class OrderService {
                 productMapper.reserveForOrder(product.getId(), buyerId) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品已有待处理申请或已下架");
         }
-        searchOutbox.enqueue(product.getId(), "RESERVED");
+        enqueueSearchEvent(product.getId(), "RESERVED");
         detailCache.evictAfterCommit(product.getId());
 
         FulfillmentType fulfillment = request.fulfillmentType() == null
@@ -223,7 +225,7 @@ public class OrderService {
         if (productMapper.markSold(order.getProductId()) != 1) {
             conflict("商品状态异常，确认收货已回滚");
         }
-        searchOutbox.enqueue(order.getProductId(), "SOLD");
+        enqueueSearchEvent(order.getProductId(), "SOLD");
         detailCache.evictAfterCommit(order.getProductId());
         record(orderId, buyerId, "BUYER_COMPLETED", from, "COMPLETED", null);
         notifyUser(order.getSellerId(), "ORDER_COMPLETED", orderId, "买家已确认收货，交易完成");
@@ -394,8 +396,12 @@ public class OrderService {
         if (productMapper.releaseAfterCancellation(order.getProductId()) != 1) {
             conflict("商品状态异常，" + operation + "已回滚");
         }
-        searchOutbox.enqueue(order.getProductId(), "RELEASED");
+        enqueueSearchEvent(order.getProductId(), "RELEASED");
         detailCache.evictAfterCommit(order.getProductId());
+    }
+
+    private void enqueueSearchEvent(long productId, String type) {
+        if (searchOutboxEnabled) searchOutbox.enqueue(productId, type);
     }
 
     private OrderEntity requireOrder(long orderId) {

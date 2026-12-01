@@ -83,7 +83,7 @@ public class AgentToolExecutor {
         ConditionLevel condition;
         try { condition = ConditionLevel.valueOf(requiredText(args, "conditionLevel", 20)); }
         catch (IllegalArgumentException exception) { throw badArguments(); }
-        var suggestion = drafts.suggest(userId, new ProductDraftRequest(title, description, condition));
+        var suggestion = drafts.suggestForAgent(new ProductDraftRequest(title, description, condition));
         return new ToolResult(Map.of("draft", suggestion), List.of(), List.of(), suggestion);
     }
 

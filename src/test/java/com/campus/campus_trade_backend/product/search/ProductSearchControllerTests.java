@@ -4,6 +4,8 @@ import com.campus.campus_trade_backend.product.dto.ProductSummaryResponse;
 import com.campus.campus_trade_backend.product.service.ProductService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -12,6 +14,7 @@ import java.util.stream.LongStream;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ProductSearchControllerTests {
     @Test
@@ -46,6 +49,24 @@ class ProductSearchControllerTests {
         assertEquals(120L, result.items().get(19).id());
         assertEquals(2, index.batchCalls);
         assertEquals(2, products.batchCalls);
+    }
+
+    @Test
+    void rejectsDeepPaginationAndCapsCandidateScanBatches() {
+        FakeIndex index = new FakeIndex();
+        FakeProducts products = new FakeProducts();
+        var controller = new ProductSearchController(index, products, new SimpleMeterRegistry());
+
+        ResponseStatusException deep = assertThrows(ResponseStatusException.class,
+                () -> controller.search("books", null, null, null, 21, 50));
+        assertEquals(HttpStatus.BAD_REQUEST, deep.getStatusCode());
+
+        index.ids = LongStream.rangeClosed(1, 2000).boxed().toList();
+        products.summaries = List.of();
+        var empty = controller.search("books", null, null, null, 1, 20);
+        assertEquals(0, empty.items().size());
+        assertEquals(10, index.batchCalls);
+        assertEquals(10, products.batchCalls);
     }
 
     private static ProductSummaryResponse summary(long id) {

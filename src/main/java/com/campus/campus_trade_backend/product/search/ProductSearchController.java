@@ -29,7 +29,8 @@ import java.util.Set;
 @ConditionalOnProperty(name = "campus.search.enabled", havingValue = "true")
 public class ProductSearchController {
     private static final int CANDIDATE_BATCH = 100;
-    private static final int MAX_CANDIDATES = 10000;
+    private static final int MAX_CANDIDATES = 1000;
+    private static final int MAX_BATCHES = 10;
     private final ElasticsearchProductIndex index;
     private final ProductService products;
     private final MeterRegistry metrics;
@@ -45,25 +46,27 @@ public class ProductSearchController {
                                        @RequestParam(required = false) Long categoryId,
                                        @RequestParam(required = false) @DecimalMin("0.00") BigDecimal minPrice,
                                        @RequestParam(required = false) @DecimalMin("0.00") BigDecimal maxPrice,
-                                       @RequestParam(defaultValue = "1") @Min(1) @Max(200) int page,
+                                       @RequestParam(defaultValue = "1") @Min(1) @Max(100) int page,
                                        @RequestParam(defaultValue = "10") @Min(1) @Max(50) int size) {
         if (q.length() > 100 || categoryId != null && categoryId < 1
                 || minPrice != null && minPrice.signum() < 0 || maxPrice != null && maxPrice.signum() < 0
                 || minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0
-                || page < 1 || page > 200 || size < 1 || size > 50) {
+                || page < 1 || page > 100 || size < 1 || size > 50) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "搜索条件不合法");
         }
         if ((long) page * size > MAX_CANDIDATES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页范围过大");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "搜索分页过深，请缩小关键词或筛选条件");
         }
         long esTotal = 0;
         int from = 0;
+        int batches = 0;
         int validSeen = 0;
         int firstWanted = (page - 1) * size;
         List<ProductSummaryResponse> items = new ArrayList<>(size);
         Set<Long> seenIds = new HashSet<>();
-        // 从第一页扫描并数 MySQL 当前可见商品；否则前页补齐会与后页重复。
-        while (from < MAX_CANDIDATES && validSeen < firstWanted + size) {
+        // 从第一页扫描并数 MySQL 当前可见商品；否则前页补齐会与后页重复。同时限制最大扫描批数避免深分页放大。
+        while (from < MAX_CANDIDATES && batches < MAX_BATCHES && validSeen < firstWanted + size) {
+            batches++;
             int batchSize = Math.min(CANDIDATE_BATCH, MAX_CANDIDATES - from);
             Timer.Sample sample = Timer.start(metrics);
             ElasticsearchProductIndex.SearchPage found;

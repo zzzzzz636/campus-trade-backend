@@ -25,14 +25,17 @@ public class AuthService {
     private final JwtService jwtService;
     private final VerificationService verificationService;
     private final ProductDetailCache detailCache;
+    private final LoginRateLimiter loginRateLimiter;
 
     public AuthService(UserMapper userMapper, PasswordEncoder passwordEncoder, JwtService jwtService,
-                       VerificationService verificationService, ProductDetailCache detailCache) {
+                       VerificationService verificationService, ProductDetailCache detailCache,
+                       LoginRateLimiter loginRateLimiter) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.verificationService = verificationService;
         this.detailCache = detailCache;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     UserResponse createVerifiedUser(RegisterRequest request) {
@@ -53,7 +56,9 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest request) {
-        UserEntity user = userMapper.findByEmail(normalizeEmail(request.email()));
+        String email = normalizeEmail(request.email());
+        loginRateLimiter.check(email);
+        UserEntity user = userMapper.findByEmail(email);
         if (user == null || !"ACTIVE".equals(user.getStatus()) ||
                 !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "邮箱或密码错误");
