@@ -48,6 +48,9 @@ public interface OrderMapper {
             """)
     OrderEntity findById(@Param("id") long id);
 
+    @Select("SELECT product_id FROM trade_order WHERE id = #{id}")
+    Long findProductId(@Param("id") long id);
+
     @Select("""
             SELECT id, product_id, buyer_id, seller_id,
                    product_title_snapshot AS product_title,

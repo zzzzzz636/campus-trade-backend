@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/products/hot")
@@ -26,9 +29,15 @@ public class HotProductsController {
 
     @GetMapping
     public List<HotProductResponse> list(@RequestParam(defaultValue = "10") @Min(1) @Max(50) int size) {
-        return store.top(Math.max(100, size * 4), Instant.now()).stream()
+        List<BehaviorRedisStore.HotProduct> ranked = store.top(Math.max(100, size * 4), Instant.now());
+        if (ranked.isEmpty()) return List.of();
+        Map<Long, com.campus.campus_trade_backend.product.entity.ProductEntity> visible =
+                products.findOnSaleSummariesByIds(ranked.stream().map(BehaviorRedisStore.HotProduct::productId).toList())
+                        .stream().collect(Collectors.toMap(product -> product.getId(), Function.identity()));
+        // MySQL 的 IN 结果不保证顺序；始终以 Redis ZSet 的名次为准。
+        return ranked.stream()
                 .map(item -> {
-                    var product = products.findOnSaleById(item.productId());
+                    var product = visible.get(item.productId());
                     return product == null ? null : new HotProductResponse(product.getId(),
                             product.getTitle(), item.score());
                 })

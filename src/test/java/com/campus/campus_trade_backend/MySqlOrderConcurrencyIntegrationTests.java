@@ -17,7 +17,10 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.server.ResponseStatusException;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
@@ -43,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "CAMPUS_DB_PASSWORD=integration-test-only",
         "CAMPUS_JWT_SECRET=QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
         "spring.flyway.baseline-on-migrate=false",
-        "spring.data.redis.url=redis://127.0.0.1:6379",
         "spring.mail.host=127.0.0.1",
         "spring.mail.port=1025",
         "spring.mail.properties.mail.smtp.auth=false",
@@ -58,6 +60,15 @@ class MySqlOrderConcurrencyIntegrationTests {
             .withDatabaseName("campus_trade")
             .withUsername("campus_trade")
             .withPassword("integration-test-only");
+
+    @Container
+    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
+            .withExposedPorts(6379);
+
+    @DynamicPropertySource
+    static void redisEndpoint(DynamicPropertyRegistry registry) {
+        registry.add("spring.data.redis.url", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+    }
 
     @Autowired ProductService productService;
     @Autowired OrderService orderService;
@@ -263,6 +274,108 @@ class MySqlOrderConcurrencyIntegrationTests {
             start.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test @Timeout(35)
+    void createAndCancelRaceNeverLeavesTwoActiveOrders() throws Exception {
+        raceReapplicationAfterRelease(false);
+    }
+
+    @Test @Timeout(35)
+    void createAndRejectRaceNeverLeavesTwoActiveOrders() throws Exception {
+        raceReapplicationAfterRelease(true);
+    }
+
+    private void raceReapplicationAfterRelease(boolean reject) throws Exception {
+        long seller = user("release-race-seller");
+        long originalBuyer = user("release-race-original");
+        long newBuyer = user("release-race-new");
+        long productId = product(seller, "释放商品后重新申请");
+        long firstOrder = orderService.create(productId, originalBuyer, UUID.randomUUID().toString()).id();
+        var executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Boolean> released = executor.submit(() -> raceAction(ready, start, () -> {
+                if (reject) orderService.reject(firstOrder, seller, null);
+                else orderService.cancel(firstOrder, originalBuyer);
+            }));
+            Future<Boolean> created = executor.submit(() -> raceAction(ready, start,
+                    () -> orderService.create(productId, newBuyer, UUID.randomUUID().toString())));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            assertTrue(released.get(20, TimeUnit.SECONDS));
+            boolean secondCreated = created.get(20, TimeUnit.SECONDS);
+            assertEquals(reject ? "REJECTED" : "CANCELLED", jdbc.queryForObject(
+                    "SELECT status FROM trade_order WHERE id = ?", String.class, firstOrder));
+            assertEquals(secondCreated ? "RESERVED" : "ON_SALE", jdbc.queryForObject(
+                    "SELECT status FROM product WHERE id = ?", String.class, productId));
+            assertEquals(secondCreated ? 1L : 0L, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM trade_order WHERE product_id = ? AND status = 'PENDING_SELLER_CONFIRMATION'",
+                    Long.class, productId));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test @Timeout(35)
+    void expiryAndBuyerCancelRaceReleaseProductExactlyOnce() throws Exception {
+        long seller = user("expiry-race-seller");
+        long buyer = user("expiry-race-buyer");
+        long productId = product(seller, "过期取消竞态");
+        long orderId = orderService.create(productId, buyer, UUID.randomUUID().toString()).id();
+        jdbc.update("UPDATE trade_order SET expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 2 SECOND) WHERE id = ?",
+                orderId);
+        var executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Boolean> cancelled = executor.submit(() -> raceAction(ready, start,
+                    () -> orderService.cancel(orderId, buyer)));
+            Future<Integer> expired = executor.submit(() -> {
+                ready.countDown(); start.await(); return orderService.expirePendingOrders(20);
+            });
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            boolean cancelWon = cancelled.get(20, TimeUnit.SECONDS);
+            int expireCount = expired.get(20, TimeUnit.SECONDS);
+            assertEquals(cancelWon ? 0 : 1, expireCount);
+            assertEquals(cancelWon ? "CANCELLED" : "EXPIRED", jdbc.queryForObject(
+                    "SELECT status FROM trade_order WHERE id = ?", String.class, orderId));
+            assertEquals("ON_SALE", jdbc.queryForObject(
+                    "SELECT status FROM product WHERE id = ?", String.class, productId));
+            assertEquals(1L, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM order_event WHERE order_id = ? AND to_status IN ('CANCELLED','EXPIRED')",
+                    Long.class, orderId));
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void oneFailedExpiryDoesNotRollBackOtherOrdersAndCanRetry() {
+        long seller = user("batch-expiry-seller");
+        long buyer = user("batch-expiry-buyer");
+        long firstProduct = product(seller, "故障订单商品");
+        long secondProduct = product(seller, "正常订单商品");
+        long first = orderService.create(firstProduct, buyer, UUID.randomUUID().toString()).id();
+        long second = orderService.create(secondProduct, buyer, UUID.randomUUID().toString()).id();
+        jdbc.update("UPDATE trade_order SET expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 3 SECOND) WHERE id = ?", first);
+        jdbc.update("UPDATE trade_order SET expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 2 SECOND) WHERE id = ?", second);
+        // 故意制造第一笔的商品状态异常；释放失败必须只回滚这一笔。
+        jdbc.update("UPDATE product SET status = 'SOLD' WHERE id = ?", firstProduct);
+        assertEquals(1, orderService.expirePendingOrders(2));
+        assertEquals("PENDING_SELLER_CONFIRMATION", jdbc.queryForObject(
+                "SELECT status FROM trade_order WHERE id = ?", String.class, first));
+        assertEquals("EXPIRED", jdbc.queryForObject(
+                "SELECT status FROM trade_order WHERE id = ?", String.class, second));
+        assertEquals("ON_SALE", jdbc.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class, secondProduct));
+        jdbc.update("UPDATE product SET status = 'RESERVED' WHERE id = ?", firstProduct);
+        assertEquals(1, orderService.expirePendingOrders(2));
+        assertEquals("EXPIRED", jdbc.queryForObject("SELECT status FROM trade_order WHERE id = ?", String.class, first));
     }
 
     private boolean raceAction(CountDownLatch ready, CountDownLatch start, Runnable action) throws Exception {

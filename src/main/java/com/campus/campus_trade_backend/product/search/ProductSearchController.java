@@ -17,12 +17,19 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/products/search")
 @ConditionalOnProperty(name = "campus.search.enabled", havingValue = "true")
 public class ProductSearchController {
+    private static final int CANDIDATE_BATCH = 100;
+    private static final int MAX_CANDIDATES = 10000;
     private final ElasticsearchProductIndex index;
     private final ProductService products;
     private final MeterRegistry metrics;
@@ -46,27 +53,44 @@ public class ProductSearchController {
                 || page < 1 || page > 200 || size < 1 || size > 50) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "搜索条件不合法");
         }
-        if (((long) page - 1) * size > 10000) {
+        if ((long) page * size > MAX_CANDIDATES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页范围过大");
         }
-        ElasticsearchProductIndex.SearchPage found;
-        Timer.Sample sample = Timer.start(metrics);
-        try {
-            found = index.search(q.trim(), categoryId, minPrice, maxPrice, page, size);
-            sample.stop(metrics.timer("campus.search.index.latency", "result", "success"));
-        } catch (IllegalStateException unavailable) {
-            sample.stop(metrics.timer("campus.search.index.latency", "result", "failure"));
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "搜索服务暂不可用，请使用普通商品列表", unavailable);
+        long esTotal = 0;
+        int from = 0;
+        int validSeen = 0;
+        int firstWanted = (page - 1) * size;
+        List<ProductSummaryResponse> items = new ArrayList<>(size);
+        Set<Long> seenIds = new HashSet<>();
+        // 从第一页扫描并数 MySQL 当前可见商品；否则前页补齐会与后页重复。
+        while (from < MAX_CANDIDATES && validSeen < firstWanted + size) {
+            int batchSize = Math.min(CANDIDATE_BATCH, MAX_CANDIDATES - from);
+            Timer.Sample sample = Timer.start(metrics);
+            ElasticsearchProductIndex.SearchPage found;
+            try {
+                found = index.searchCandidates(q.trim(), categoryId, minPrice, maxPrice, from, batchSize);
+                sample.stop(metrics.timer("campus.search.index.latency", "result", "success"));
+            } catch (IllegalStateException unavailable) {
+                sample.stop(metrics.timer("campus.search.index.latency", "result", "failure"));
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "搜索服务暂不可用，请使用普通商品列表", unavailable);
+            }
+            esTotal = found.total();
+            if (found.productIds().isEmpty()) break;
+            Map<Long, ProductSummaryResponse> current = new HashMap<>();
+            for (ProductSummaryResponse product : products.findOnSaleSummariesByIds(found.productIds())) {
+                current.put(product.id(), product);
+            }
+            for (Long id : found.productIds()) {
+                if (!seenIds.add(id)) continue;
+                ProductSummaryResponse product = current.get(id);
+                if (product == null) continue;
+                if (validSeen++ >= firstWanted && items.size() < size) items.add(product);
+            }
+            from += found.productIds().size();
+            if (from >= esTotal) break;
         }
-        // 索引只提供候选 ID；从 MySQL 当前在售记录构造返回值。
-        List<ProductSummaryResponse> items = found.productIds().stream()
-                .map(products::findById).flatMap(java.util.Optional::stream)
-                .filter(p -> "ON_SALE".equals(p.status()))
-                .map(p -> new ProductSummaryResponse(p.id(), p.categoryId(), p.categoryName(),
-                        p.title(), p.price(), p.condition(), p.sellerNickname(),
-                        p.images().isEmpty() ? null : p.images().get(0).url(), p.createdAt()))
-                .toList();
-        return new ProductsPageResponse(items, page, size, found.total());
+        // total 保持兼容，表示 ES 命中数上界，不是 MySQL 校验后的精确可售总数。
+        return new ProductsPageResponse(items, page, size, esTotal);
     }
 }

@@ -1,6 +1,6 @@
 # 商品搜索事件链路（V7）
 
-原有 `GET /api/products` 继续使用 MySQL；启用 `CAMPUS_SEARCH_ENABLED=true` 后新增 `GET /api/products/search?q=keyboard&categoryId=1&minPrice=0&maxPrice=300&page=1&size=10`。新接口按相关性排序，再按创建时间和 ID 稳定排序。商品是否仍在售以返回时 MySQL 查询为准；索引短暂滞后时，本页数量可能少于索引报告的 `total`。
+原有 `GET /api/products` 继续使用 MySQL；启用 `CAMPUS_SEARCH_ENABLED=true` 后新增 `GET /api/products/search?q=keyboard&categoryId=1&minPrice=0&maxPrice=300&page=1&size=10`。新接口按相关性排序，再按创建时间和 ID 稳定排序。搜索从头按批读取 ES 候选，批量回表校验 MySQL 当前 `ON_SALE` 状态，再按原顺序填充页面；单次请求最多检查 10,000 条候选，超过窗口可能返回不足一页。兼容字段 `total` 表示 **ES 命中数上界**，不是 MySQL 校验后的精确可售数，不能据此推断精确页数。索引在请求期间变化时，跨请求分页仍可能移动；交易资格最终由 MySQL 决定。
 
 ## 事务与投递
 

@@ -8,6 +8,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -72,6 +75,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalStateException.class)
     ProblemDetail internalState(IllegalStateException exception, HttpServletRequest request) {
         log.error("服务内部状态异常 path={}", request.getRequestURI(), exception);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR.value(), "服务处理失败，请稍后重试", request);
+    }
+
+    @ExceptionHandler(Exception.class)
+    ProblemDetail unexpected(Exception exception, HttpServletRequest request) {
+        if (exception instanceof AccessDeniedException) {
+            return problem(HttpStatus.FORBIDDEN.value(), "无权执行此操作", request);
+        }
+        if (exception instanceof AuthenticationException) {
+            return problem(HttpStatus.UNAUTHORIZED.value(), "请先登录", request);
+        }
+        if (exception instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()) {
+            int status = error.getStatusCode().value();
+            String detail = switch (status) {
+                case 404 -> "资源不存在";
+                case 405 -> "请求方法不支持";
+                case 415 -> "请求内容类型不支持";
+                default -> "请求参数不合法";
+            };
+            return problem(status, detail, request);
+        }
+        log.error("未预期的服务异常 path={}", request.getRequestURI(), exception);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR.value(), "服务处理失败，请稍后重试", request);
     }
 

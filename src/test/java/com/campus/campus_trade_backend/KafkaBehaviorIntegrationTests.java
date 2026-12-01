@@ -41,7 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Testcontainers(disabledWithoutDocker = true)
 @EnabledIfSystemProperty(named = "campus.kafka.tests", matches = "true")
 @ActiveProfiles("local")
-@SpringBootTest(properties = {"campus.kafka.enabled=true", "spring.kafka.listener.concurrency=2"})
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:campustrade_kafka_behavior;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
+        "campus.kafka.enabled=true", "spring.kafka.listener.concurrency=2"
+})
 class KafkaBehaviorIntegrationTests {
     @Container static final KafkaContainer KAFKA = new KafkaContainer(
             DockerImageName.parse("apache/kafka:3.9.1"));

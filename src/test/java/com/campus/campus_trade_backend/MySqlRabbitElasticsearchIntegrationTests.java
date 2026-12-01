@@ -195,6 +195,48 @@ class MySqlRabbitElasticsearchIntegrationTests {
         assertEquals(1, index.search("Bicycle", null, null, null, 1, 10).total());
     }
 
+    @Test @Timeout(120)
+    void staleIndexHitsAreBatchValidatedAndPagesAreFilledWithoutDuplicates() throws Exception {
+        long seller = user();
+        String marker = "Batch" + UUID.randomUUID().toString().replace("-", "");
+        long[] ids = new long[5];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = products.create(new CreateProductRequest(1L, marker + " item " + i,
+                    "Campus book", new BigDecimal("20.00"), ConditionLevel.GOOD), seller);
+            index.indexLatest(ids[i]);
+        }
+        refresh();
+        // 不投递下架事件，模拟 ES 同步延迟；MySQL 必须立即决定公开结果。
+        products.takeDown(ids[4], seller);
+        mvc.perform(get("/api/products/search").param("q", marker).param("size", "2").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(5))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(ids[3]))
+                .andExpect(jsonPath("$.items[1].id").value(ids[2]));
+        mvc.perform(get("/api/products/search").param("q", marker).param("size", "2").param("page", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(ids[1]))
+                .andExpect(jsonPath("$.items[1].id").value(ids[0]));
+    }
+
+    @Test @Timeout(60)
+    void olderSnapshotConflictDoesNotRetryAgainstRealElasticsearch() throws Exception {
+        long seller = user();
+        long product = products.create(new CreateProductRequest(1L, "Versioned Campus Book",
+                "Old textbook", new BigDecimal("25.00"), ConditionLevel.GOOD), seller);
+        index.indexLatest(product);
+        String path = "/campus-products/_doc/" + product + "?version=100&version_type=external_gte";
+        http("PUT", path, "{\"id\":" + product + ",\"version\":99,\"title\":\"Newer snapshot\","
+                + "\"description\":\"Newer snapshot\",\"status\":\"ON_SALE\","
+                + "\"category_id\":1,\"price\":25,\"created_at\":\"2026-01-01T00:00:00\"}");
+        assertDoesNotThrow(() -> index.indexLatest(product));
+        var request = HttpRequest.newBuilder(URI.create("http://" + ELASTIC.getHost() + ":"
+                + ELASTIC.getMappedPort(9200) + "/campus-products/_doc/" + product)).GET().build();
+        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"_version\":100"));
+    }
+
     private long user() {
         String email = UUID.randomUUID() + "@example.invalid";
         jdbc.update("INSERT INTO app_user (email, password_hash, nickname, status, created_at) "

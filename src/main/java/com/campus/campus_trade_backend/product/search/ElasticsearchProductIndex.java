@@ -31,6 +31,7 @@ public class ElasticsearchProductIndex {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
     private final ObjectMapper json;
     private final ProductSearchSnapshotMapper snapshots;
+    private volatile boolean aliasReady;
 
     public ElasticsearchProductIndex(@Value("${campus.search.url:http://localhost:9200}") String url,
                                      @Value("${campus.search.api-key:}") String apiKey,
@@ -50,8 +51,13 @@ public class ElasticsearchProductIndex {
 
     public SearchPage search(String keyword, Long categoryId, BigDecimal minPrice,
                              BigDecimal maxPrice, int page, int size) {
+        return searchCandidates(keyword, categoryId, minPrice, maxPrice, (page - 1) * size, size);
+    }
+
+    public SearchPage searchCandidates(String keyword, Long categoryId, BigDecimal minPrice,
+                                       BigDecimal maxPrice, int from, int size) {
         ensureAlias();
-        if (page < 1 || size < 1 || size > 50 || ((long) page - 1) * size > 10000) {
+        if (from < 0 || size < 1 || size > 200 || (long) from + size > 10000) {
             throw new IllegalArgumentException("Search pagination out of range");
         }
         List<Object> filters = new ArrayList<>();
@@ -67,8 +73,8 @@ public class ElasticsearchProductIndex {
                 "must", keyword == null || keyword.isBlank() ? Map.of("match_all", Map.of())
                         : Map.of("multi_match", Map.of("query", keyword, "fields", List.of("title^2", "description"))),
                 "filter", filters));
-        JsonNode result = request("POST", ALIAS + "/_search", Map.of(
-                "query", query, "from", (page - 1) * size, "size", size,
+        JsonNode result = requestThroughAlias("POST", ALIAS + "/_search", Map.of(
+                "query", query, "from", from, "size", size,
                 "track_total_hits", true,
                 "sort", List.of(Map.of("_score", "desc"), Map.of("created_at", "desc"), Map.of("id", "desc"))), 200);
         List<Long> ids = new ArrayList<>();
@@ -101,11 +107,41 @@ public class ElasticsearchProductIndex {
         for (Long id : snapshots.changedAfter(watermark)) indexLatest(id);
     }
 
-    private synchronized void ensureAlias() {
-        if (request("GET", "_alias/" + ALIAS, null, 200, 404) != null) return;
-        createIndex(INITIAL_INDEX);
-        request("POST", "_aliases", Map.of("actions", List.of(Map.of("add", Map.of(
-                "index", INITIAL_INDEX, "alias", ALIAS)))), 200);
+    private void ensureAlias() {
+        if (aliasReady) return;
+        synchronized (this) {
+            if (aliasReady) return;
+            if (request("GET", "_alias/" + ALIAS, null, 200, 404) == null) {
+                createIndex(INITIAL_INDEX);
+                // 另一实例可能已完成初始化；避免把别名再次指向不必要的索引。
+                if (request("GET", "_alias/" + ALIAS, null, 200, 404) == null) {
+                    JsonNode response = request("POST", "_aliases", Map.of("actions", List.of(Map.of("add", Map.of(
+                            "index", INITIAL_INDEX, "alias", ALIAS)))), 200);
+                    if (!response.path("acknowledged").asBoolean() || response.path("errors").asBoolean()) {
+                        throw new IllegalStateException("Elasticsearch alias creation failed");
+                    }
+                }
+            }
+            // 失败时不会执行到这里；下一次请求仍可重试。
+            aliasReady = true;
+        }
+    }
+
+    private JsonNode requestThroughAlias(String method, String path, Object body, int... success) {
+        ensureAlias();
+        try {
+            return request(method, path, body, success);
+        } catch (ElasticsearchHttpException missing) {
+            if (missing.status != 404 || !isMissingAlias(missing.type)) throw missing;
+            // 外部删除别名或 ES 重启后只恢复一次，避免每个正常请求都探测别名。
+            aliasReady = false;
+            ensureAlias();
+            return request(method, path, body, success);
+        }
+    }
+
+    private static boolean isMissingAlias(String type) {
+        return "index_not_found_exception".equals(type) || "aliases_not_found_exception".equals(type);
     }
 
     private void createIndex(String name) {
@@ -129,8 +165,19 @@ public class ElasticsearchProductIndex {
                 "title", product.getTitle(), "description", product.getDescription(),
                 "status", product.getStatus(), "category_id", product.getCategoryId(),
                 "price", product.getPrice(), "created_at", product.getCreatedAt().toString());
-        request("PUT", target + "/_doc/" + product.getId()
-                + "?version=" + version + "&version_type=external_gte", document, 200, 201);
+        String path = target + "/_doc/" + product.getId()
+                + "?version=" + version + "&version_type=external_gte";
+        try {
+            if (ALIAS.equals(target)) requestThroughAlias("PUT", path, document, 200, 201);
+            else request("PUT", path, document, 200, 201);
+        } catch (ElasticsearchHttpException conflict) {
+            if (conflict.status != 409 || !"version_conflict_engine_exception".equals(conflict.type)) {
+                throw conflict;
+            }
+            JsonNode existing = request("GET", target + "/_doc/" + product.getId(), null, 200, 404);
+            // 只有确认 ES 已有更高版本才把旧事件视为幂等完成。
+            if (existing == null || existing.path("_version").asLong(-1) <= version) throw conflict;
+        }
     }
 
     private JsonNode request(String method, String path, Object body, int... success) {
@@ -144,7 +191,10 @@ public class ElasticsearchProductIndex {
             for (int status : success) {
                 if (status == response.statusCode()) return status == 404 ? null : json.readTree(response.body());
             }
-            throw new IllegalStateException("Elasticsearch request failed: HTTP " + response.statusCode());
+            String type = "unknown";
+            try { type = json.readTree(response.body()).path("error").path("type").asText("unknown"); }
+            catch (RuntimeException ignored) { /* 错误体可能不是 JSON，保留状态码即可。 */ }
+            throw new ElasticsearchHttpException(response.statusCode(), type);
         } catch (IOException exception) {
             throw new IllegalStateException("Elasticsearch unavailable", exception);
         } catch (InterruptedException exception) {
@@ -154,4 +204,15 @@ public class ElasticsearchProductIndex {
     }
 
     public record SearchPage(List<Long> productIds, long total) { }
+
+    private static final class ElasticsearchHttpException extends IllegalStateException {
+        private final int status;
+        private final String type;
+
+        private ElasticsearchHttpException(int status, String type) {
+            super("Elasticsearch request failed: HTTP " + status + " (" + type + ")");
+            this.status = status;
+            this.type = type;
+        }
+    }
 }

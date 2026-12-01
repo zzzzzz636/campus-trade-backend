@@ -25,7 +25,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -50,6 +53,7 @@ public class OrderService {
     private final ProductSearchOutboxMapper searchOutbox;
     private final ProductDetailCache detailCache;
     private final CancellationRequestMapper cancellationRequestMapper;
+    private final TransactionTemplate expiryTransaction;
 
     @Value("${campus.order.confirmation-hours:24}")
     private long confirmationHours;
@@ -59,7 +63,8 @@ public class OrderService {
     public OrderService(ProductMapper productMapper, OrderMapper orderMapper,
                         OrderEventMapper orderEventMapper, NotificationMapper notificationMapper,
                         CancellationRequestMapper cancellationRequestMapper, OrderOutboxMapper outboxMapper,
-                        ProductSearchOutboxMapper searchOutbox, ProductDetailCache detailCache) {
+                        ProductSearchOutboxMapper searchOutbox, ProductDetailCache detailCache,
+                        PlatformTransactionManager transactionManager) {
         this.productMapper = productMapper;
         this.orderMapper = orderMapper;
         this.orderEventMapper = orderEventMapper;
@@ -68,6 +73,8 @@ public class OrderService {
         this.searchOutbox = searchOutbox;
         this.detailCache = detailCache;
         this.cancellationRequestMapper = cancellationRequestMapper;
+        this.expiryTransaction = new TransactionTemplate(transactionManager);
+        this.expiryTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional
@@ -161,7 +168,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse reject(long orderId, long sellerId, String note) {
-        OrderEntity order = requireLockedOrder(orderId);
+        OrderEntity order = requireProductThenLockedOrder(orderId);
         requireSeller(order, sellerId);
         if (!PENDING.equals(order.getStatus()) ||
                 orderMapper.rejectPending(orderId, sellerId, trimToNull(note)) != 1) {
@@ -176,7 +183,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse cancel(long orderId, long buyerId) {
-        OrderEntity order = requireLockedOrder(orderId);
+        OrderEntity order = requireProductThenLockedOrder(orderId);
         requireBuyer(order, buyerId);
         if (!PENDING.equals(order.getStatus()) || orderMapper.cancelPending(orderId, buyerId) != 1) {
             conflict("卖家接受后不能直接取消，请先联系卖家协商");
@@ -205,7 +212,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse complete(long orderId, long buyerId) {
-        OrderEntity order = requireLockedOrder(orderId);
+        OrderEntity order = requireProductThenLockedOrder(orderId);
         requireBuyer(order, buyerId);
         if (cancellationRequestMapper.findPending(orderId) != null) conflict("协商取消请求待处理，暂不能完成交易");
         String from = order.getStatus();
@@ -274,7 +281,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse resolveCancellation(long orderId, long userId, boolean accept) {
-        OrderEntity order = requireLockedOrder(orderId);
+        OrderEntity order = requireProductThenLockedOrder(orderId);
         requireParticipant(order, userId);
         CancellationRequestResponse pending = cancellationRequestMapper.findPending(orderId);
         if (pending == null) conflict("没有待处理的协商取消请求");
@@ -332,21 +339,30 @@ public class OrderService {
         return status;
     }
 
-    @Transactional
     public int expirePendingOrders(int limit) {
         LocalDateTime now = LocalDateTime.now();
         int expired = 0;
         for (Long orderId : orderMapper.findExpiredPendingIds(now, limit)) {
-            OrderEntity order = requireLockedOrder(orderId);
-            if (!PENDING.equals(order.getStatus()) || orderMapper.expirePending(orderId, now) != 1) continue;
-            releaseProduct(order, "申请超时");
-            record(orderId, null, "APPLICATION_EXPIRED", PENDING, "EXPIRED", null);
-            notifyUser(order.getBuyerId(), "ORDER_EXPIRED", orderId, "购买申请已超时失效");
-            notifyUser(order.getSellerId(), "ORDER_EXPIRED", orderId, "未处理的购买申请已超时释放商品");
-            expired++;
+            try {
+                // 每笔订单独立提交；一笔商品状态异常不会撤销此前已释放的商品。
+                if (Boolean.TRUE.equals(expiryTransaction.execute(status -> expireOne(orderId, now)))) expired++;
+            } catch (RuntimeException failure) {
+                log.error("订单超时处理失败 orderId={}，下次扫描可重试", orderId, failure);
+            }
         }
         if (expired > 0) log.info("订单超时任务完成 expiredCount={}", expired);
         return expired;
+    }
+
+    private boolean expireOne(long orderId, LocalDateTime now) {
+        OrderEntity order = requireProductThenLockedOrder(orderId);
+        if (!PENDING.equals(order.getStatus()) || order.getExpiresAt() == null
+                || order.getExpiresAt().isAfter(now) || orderMapper.expirePending(orderId, now) != 1) return false;
+        releaseProduct(order, "申请超时");
+        record(orderId, null, "APPLICATION_EXPIRED", PENDING, "EXPIRED", null);
+        notifyUser(order.getBuyerId(), "ORDER_EXPIRED", orderId, "购买申请已超时失效");
+        notifyUser(order.getSellerId(), "ORDER_EXPIRED", orderId, "未处理的购买申请已超时释放商品");
+        return true;
     }
 
     private OrderEntity findIdempotentOrder(long buyerId, long productId, String requestKey) {
@@ -391,6 +407,16 @@ public class OrderService {
     private OrderEntity requireLockedOrder(long orderId) {
         OrderEntity order = orderMapper.findByIdForUpdate(orderId);
         if (order == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "订单不存在");
+        return order;
+    }
+
+    private OrderEntity requireProductThenLockedOrder(long orderId) {
+        // 商品 ID 不可变；普通读取只用来确定锁的顺序，不能用它判断状态或权限。
+        Long productId = orderMapper.findProductId(orderId);
+        if (productId == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "订单不存在");
+        if (productMapper.findAnyByIdForUpdate(productId) == null) conflict("订单商品不存在");
+        OrderEntity order = requireLockedOrder(orderId);
+        if (!productId.equals(order.getProductId())) conflict("订单商品关联已变化");
         return order;
     }
 
