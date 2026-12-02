@@ -74,6 +74,28 @@ class ProductSearchControllerTests {
                 "GOOD", "卖家", null, LocalDateTime.of(2026, 1, 1, 0, 0));
     }
 
+    @Test
+    void rechecksChangedFiltersAndFillsPagesWithoutCountingStaleHits() {
+        FakeIndex index = new FakeIndex();
+        index.ids = LongStream.rangeClosed(1, 6).boxed().toList();
+        FakeProducts products = new FakeProducts();
+        products.summaries = List.of(
+                summary(1, 2, "50"), // 分类已修改。
+                summary(2, 1, "500"), // 已超过最高价格。
+                summary(3, 1, "5"), // 已低于最低价格。
+                summary(4, 1, "10"), summary(5, 1, "100"), summary(6, 1, "50"));
+        var controller = new ProductSearchController(index, products, new SimpleMeterRegistry());
+        var first = controller.search("books", 1L, BigDecimal.TEN, new BigDecimal("100"), 1, 2);
+        var second = controller.search("books", 1L, BigDecimal.TEN, new BigDecimal("100"), 2, 2);
+        assertEquals(List.of(4L, 5L), first.items().stream().map(ProductSummaryResponse::id).toList());
+        assertEquals(List.of(6L), second.items().stream().map(ProductSummaryResponse::id).toList());
+    }
+
+    private static ProductSummaryResponse summary(long id, long category, String price) {
+        return new ProductSummaryResponse(id, category, "教材", "书", new BigDecimal(price),
+                "GOOD", "卖家", null, LocalDateTime.of(2026, 1, 1, 0, 0));
+    }
+
     private static class FakeIndex extends ElasticsearchProductIndex {
         List<Long> ids;
         int batchCalls;

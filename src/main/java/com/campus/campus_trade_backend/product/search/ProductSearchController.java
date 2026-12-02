@@ -88,6 +88,10 @@ public class ProductSearchController {
                 if (!seenIds.add(id)) continue;
                 ProductSummaryResponse product = current.get(id);
                 if (product == null) continue;
+                // 索引可能仍保留修改前的价格/分类；只有符合最新结构化条件的商品才计入分页。
+                if (categoryId != null && !categoryId.equals(product.categoryId())
+                        || minPrice != null && product.price().compareTo(minPrice) < 0
+                        || maxPrice != null && product.price().compareTo(maxPrice) > 0) continue;
                 if (validSeen++ >= firstWanted && items.size() < size) items.add(product);
             }
             from += found.productIds().size();
