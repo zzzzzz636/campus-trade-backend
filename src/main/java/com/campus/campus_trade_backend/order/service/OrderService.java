@@ -201,7 +201,7 @@ public class OrderService {
     public OrderResponse ship(long orderId, long sellerId, ShipOrderRequest request) {
         OrderEntity order = requireLockedOrder(orderId);
         requireSeller(order, sellerId);
-        if (cancellationRequestMapper.findPending(orderId) != null) conflict("协商取消请求待处理，暂不能发货");
+        if (cancellationRequestMapper.findPendingForUpdate(orderId) != null) conflict("协商取消请求待处理，暂不能发货");
         if (!"WAITING_SHIPMENT".equals(order.getStatus()) ||
                 orderMapper.markShipped(orderId, sellerId, request.carrier().trim(), request.trackingNumber().trim()) != 1) {
             conflict("只有等待发货的快递订单可以确认发货");
@@ -216,7 +216,7 @@ public class OrderService {
     public OrderResponse complete(long orderId, long buyerId) {
         OrderEntity order = requireProductThenLockedOrder(orderId);
         requireBuyer(order, buyerId);
-        if (cancellationRequestMapper.findPending(orderId) != null) conflict("协商取消请求待处理，暂不能完成交易");
+        if (cancellationRequestMapper.findPendingForUpdate(orderId) != null) conflict("协商取消请求待处理，暂不能完成交易");
         String from = order.getStatus();
         if (!("WAITING_HANDOFF".equals(from) || "SHIPPED".equals(from)) ||
                 orderMapper.completeFulfillment(orderId, buyerId) != 1) {
@@ -273,7 +273,7 @@ public class OrderService {
         if (!Set.of("WAITING_HANDOFF", "WAITING_SHIPMENT").contains(order.getStatus())) {
             conflict("只有已接受且尚未发货的订单可以协商取消");
         }
-        if (cancellationRequestMapper.findPending(orderId) != null) conflict("已有待处理的协商取消请求");
+        if (cancellationRequestMapper.findPendingForUpdate(orderId) != null) conflict("已有待处理的协商取消请求");
         cancellationRequestMapper.insert(orderId, userId, reason.trim());
         record(orderId, userId, "CANCELLATION_REQUESTED", order.getStatus(), order.getStatus(), reason.trim());
         long otherId = order.getBuyerId().equals(userId) ? order.getSellerId() : order.getBuyerId();
@@ -285,7 +285,7 @@ public class OrderService {
     public OrderResponse resolveCancellation(long orderId, long userId, boolean accept) {
         OrderEntity order = requireProductThenLockedOrder(orderId);
         requireParticipant(order, userId);
-        CancellationRequestResponse pending = cancellationRequestMapper.findPending(orderId);
+        CancellationRequestResponse pending = cancellationRequestMapper.findPendingForUpdate(orderId);
         if (pending == null) conflict("没有待处理的协商取消请求");
         if (pending.requesterId() == userId) conflict("发起者不能处理自己的请求");
         if (!Set.of("WAITING_HANDOFF", "WAITING_SHIPMENT").contains(order.getStatus())) {

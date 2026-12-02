@@ -20,6 +20,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -74,6 +77,81 @@ class MySqlOrderConcurrencyIntegrationTests {
     @Autowired OrderService orderService;
     @Autowired MessagingService messagingService;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactionManager;
+
+    @Test @Timeout(35)
+    void completionSeesCancellationCommittedAfterItsInitialSnapshot() throws Exception {
+        long seller = user("snapshot-seller");
+        long buyer = user("snapshot-buyer");
+        long productId = product(seller, "确认完成快照测试");
+        long orderId = orderService.create(productId, buyer).id();
+        orderService.accept(orderId, seller, null);
+        withCancellationCommittedAfterSnapshot(orderId, seller, () -> {
+            ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                    () -> orderService.complete(orderId, buyer));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        }, true);
+        assertEquals("WAITING_HANDOFF", jdbc.queryForObject(
+                "SELECT status FROM trade_order WHERE id = ?", String.class, orderId));
+        assertEquals("RESERVED", jdbc.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class, productId));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM order_cancel_request WHERE order_id = ? AND status = 'PENDING'",
+                Integer.class, orderId));
+    }
+
+    @Test @Timeout(35)
+    void resolutionSeesCancellationCommittedAfterItsInitialSnapshot() throws Exception {
+        long seller = user("resolution-seller");
+        long buyer = user("resolution-buyer");
+        long productId = product(seller, "处理取消快照测试");
+        long orderId = orderService.create(productId, buyer).id();
+        orderService.accept(orderId, seller, null);
+        withCancellationCommittedAfterSnapshot(orderId, seller,
+                () -> assertEquals("CANCELLED", orderService.resolveCancellation(orderId, buyer, true).status()),
+                false);
+        assertEquals("ON_SALE", jdbc.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class, productId));
+        assertEquals("ACCEPTED", jdbc.queryForObject(
+                "SELECT status FROM order_cancel_request WHERE order_id = ?", String.class, orderId));
+    }
+
+    @Test @Timeout(35)
+    void proposalSeesCancellationCommittedAfterItsInitialSnapshot() throws Exception {
+        long seller = user("proposal-seller");
+        long buyer = user("proposal-buyer");
+        long productId = product(seller, "重复发起取消快照测试");
+        long orderId = orderService.create(productId, buyer).id();
+        orderService.accept(orderId, seller, null);
+        withCancellationCommittedAfterSnapshot(orderId, seller, () -> {
+            ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                    () -> orderService.proposeCancellation(orderId, buyer, "买家同时发起取消"));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        }, true);
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM order_cancel_request WHERE order_id = ? AND status = 'PENDING'",
+                Integer.class, orderId));
+    }
+
+    private void withCancellationCommittedAfterSnapshot(long orderId, long requesterId,
+                                                        Runnable action, boolean rollBack) {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            transaction.executeWithoutResult(status -> {
+                // 与 requireProductThenLockedOrder 的首个 SELECT 相同，固定发生竞态时的旧快照。
+                jdbc.queryForObject("SELECT product_id FROM trade_order WHERE id = ?", Long.class, orderId);
+                try {
+                    executor.submit(() -> orderService.proposeCancellation(orderId, requesterId, "协商取消"))
+                            .get(10, TimeUnit.SECONDS);
+                } catch (Exception failure) { throw new RuntimeException(failure); }
+                action.run();
+                // complete 的业务冲突将加入的事务标记为回滚，测试显式回滚以检查最终状态。
+                if (rollBack) status.setRollbackOnly();
+            });
+        } finally { executor.shutdownNow(); }
+    }
 
     @Test
     void flywayCreatesCurrentSchemaAndRequiredIndexes() {

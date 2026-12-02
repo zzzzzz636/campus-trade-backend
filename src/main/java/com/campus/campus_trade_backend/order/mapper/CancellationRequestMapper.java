@@ -16,6 +16,14 @@ public interface CancellationRequestMapper {
             """)
     CancellationRequestResponse findPending(@Param("orderId") long orderId);
 
+    // 调用者先锁定订单；当前读避免沿用取得订单锁之前建立的一致性读快照。
+    @Select("""
+            SELECT id, order_id, requester_id, status, reason, created_at, resolved_at
+            FROM order_cancel_request WHERE order_id = #{orderId} AND status = 'PENDING'
+            ORDER BY id DESC LIMIT 1 FOR UPDATE
+            """)
+    CancellationRequestResponse findPendingForUpdate(@Param("orderId") long orderId);
+
     @Insert("""
             INSERT INTO order_cancel_request (order_id, requester_id, status, reason, created_at)
             VALUES (#{orderId}, #{requesterId}, 'PENDING', #{reason}, CURRENT_TIMESTAMP)
