@@ -5,12 +5,14 @@ const POLL_INTERVAL_MS = 2500;
 
 let currentConversation = null;
 let nextBeforeId = null;
-let latestMessageId = null;
+let latestPolledMessageId = 0;
 let pollTimer = null;
 let pollInFlight = false;
 let pollGeneration = 0;
 let isComposing = false;
 let sending = false;
+let loadingInitial = false;
+let pendingReadRefresh = false;
 let lastFocusedElement = null;
 let renderedMessageIds = new Set();
 let hooks = {
@@ -73,7 +75,9 @@ async function openChat(conversation) {
   stopPolling();
   currentConversation = conversation;
   nextBeforeId = null;
-  latestMessageId = null;
+  latestPolledMessageId = 0;
+  pendingReadRefresh = false;
+  loadingInitial = true;
   renderedMessageIds = new Set();
   lastFocusedElement = document.activeElement;
   const kind = conversation.contextType === 'ORDER' ? '订单' : '商品';
@@ -83,6 +87,7 @@ async function openChat(conversation) {
   $('chat-context').dataset.contextType = conversation.contextType;
   $('chat-context').dataset.contextId = conversation.contextId;
   $('load-older-messages').hidden = true;
+  $('send-message').disabled = true;
   $('chat-messages').replaceChildren(el('p', '正在加载消息…', 'subtle chat-loading'));
   setPollStatus('正在连接会话…');
   $('chat-overlay').hidden = false;
@@ -90,12 +95,17 @@ async function openChat(conversation) {
   try {
     const page = await api(`/api/conversations/${conversation.id}/messages?size=30`);
     if (currentConversation?.id !== conversation.id) return;
+    advancePollCursor(page.items);
     renderMessagePage(page, 'initial');
+    loadingInitial = false;
+    $('send-message').disabled = false;
     $('message-content').focus();
     setPollStatus('新消息将自动显示');
     startPolling();
   } catch (error) {
     if (currentConversation?.id !== conversation.id) return;
+    loadingInitial = false;
+    $('send-message').disabled = false;
     renderLoadError(error);
     setPollStatus('会话加载失败，可点击重试', true);
     return;
@@ -138,18 +148,28 @@ function renderMessagePage(page, mode) {
     : null;
   const readingAnchorTop = readingAnchor?.getBoundingClientRect().top;
   const wasNearBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 80;
-  if (mode === 'initial') host.replaceChildren();
+  if (mode === 'initial') {
+    host.replaceChildren();
+    renderedMessageIds.clear();
+  }
   host.querySelector('.chat-empty')?.remove();
 
   const fragment = document.createDocumentFragment();
   for (const message of page.items) {
     const numericId = Number(message.id);
-    latestMessageId = latestMessageId == null ? numericId : Math.max(latestMessageId, numericId);
     if (renderedMessageIds.has(numericId)) continue;
     renderedMessageIds.add(numericId);
     fragment.append(messageBubble(message));
   }
-  if (prepending) host.prepend(fragment); else host.append(fragment);
+  if (prepending) host.prepend(fragment);
+  else if (mode === 'append') {
+    // 发送回执可能先于更早的对方消息显示；轮询补齐时仍按消息 ID 排列。
+    for (const bubble of Array.from(fragment.children)) {
+      const following = Array.from(host.querySelectorAll('.message-bubble'))
+        .find(node => Number(node.dataset.messageId) > Number(bubble.dataset.messageId));
+      host.insertBefore(bubble, following || null);
+    }
+  } else host.append(fragment);
 
   if (!host.querySelector('.message-bubble') && mode === 'initial') {
     host.append(el('p', '还没有消息，发送第一条问候吧。', 'subtle chat-empty'));
@@ -186,6 +206,14 @@ function stopPolling() {
   if (pollTimer != null) window.clearInterval(pollTimer);
   pollTimer = null;
   pollInFlight = false;
+  pendingReadRefresh = false;
+}
+
+function advancePollCursor(messages) {
+  // 只有完整拉取的消息页可以推进游标；单条发送回执不能越过尚未拉取的消息。
+  for (const message of messages) {
+    latestPolledMessageId = Math.max(latestPolledMessageId, Number(message.id));
+  }
 }
 
 async function pollNewMessages(generation) {
@@ -193,19 +221,25 @@ async function pollNewMessages(generation) {
       $('chat-overlay').hidden || document.hidden) return;
   pollInFlight = true;
   const conversationId = currentConversation.id;
-  const after = latestMessageId == null ? '' : `&afterId=${latestMessageId}`;
+  const previousCursor = latestPolledMessageId;
+  const after = `&afterId=${previousCursor}`;
   try {
     const page = await api(`/api/conversations/${conversationId}/messages?size=100${after}`);
     if (generation !== pollGeneration || currentConversation?.id !== conversationId) return;
+    // 即使整页都已由发送回执显示，也要推进游标，避免重复拉取同一页。
+    advancePollCursor(page.items);
     const newMessages = page.items.filter(message => !renderedMessageIds.has(Number(message.id)));
     if (newMessages.length) {
       renderMessagePage({ ...page, items: newMessages }, 'append');
-      if (newMessages.some(message => !message.mine)) {
-        await refreshReadAndConversationList(conversationId);
-      }
+      if (newMessages.some(message => !message.mine)) pendingReadRefresh = true;
+    }
+    const canContinue = Boolean(page.hasMore && page.items.length > 0 && latestPolledMessageId > previousCursor);
+    if (!canContinue && pendingReadRefresh) {
+      pendingReadRefresh = false;
+      await refreshReadAndConversationList(conversationId);
     }
     setPollStatus('新消息将自动显示');
-    if (page.hasMore) window.setTimeout(() => pollNewMessages(generation), 0);
+    if (canContinue) window.setTimeout(() => pollNewMessages(generation), 0);
   } catch (error) {
     if (generation === pollGeneration) setPollStatus(`自动获取失败，将继续重试：${error.message}`, true);
   } finally {
@@ -229,7 +263,9 @@ export function closeChat() {
   $('chat-overlay').hidden = true;
   currentConversation = null;
   nextBeforeId = null;
-  latestMessageId = null;
+  latestPolledMessageId = 0;
+  loadingInitial = false;
+  $('send-message').disabled = false;
   renderedMessageIds.clear();
   setSendStatus('');
   if (lastFocusedElement?.isConnected) lastFocusedElement.focus();
@@ -243,7 +279,7 @@ function setSendStatus(text, error = false) {
 }
 
 async function submitMessage(form) {
-  if (!currentConversation || sending) return;
+  if (!currentConversation || sending || loadingInitial) return;
   const content = form.elements.content.value.trim();
   if (!content) {
     setSendStatus('请输入消息内容', true);

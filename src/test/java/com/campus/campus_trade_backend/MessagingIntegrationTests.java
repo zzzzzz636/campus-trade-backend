@@ -1,5 +1,6 @@
 package com.campus.campus_trade_backend;
 
+import com.campus.campus_trade_backend.auth.security.JwtService;
 import com.campus.campus_trade_backend.messaging.dto.ConversationContextType;
 import com.campus.campus_trade_backend.messaging.dto.StartConversationRequest;
 import com.campus.campus_trade_backend.messaging.service.MessagingService;
@@ -10,8 +11,10 @@ import com.campus.campus_trade_backend.product.service.ProductService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -20,16 +23,49 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:campustrade_messaging;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "campus.messaging.max-per-minute=10"
 })
+@AutoConfigureMockMvc
 class MessagingIntegrationTests {
     @Autowired MessagingService messagingService;
     @Autowired ProductService productService;
     @Autowired OrderService orderService;
     @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @Autowired JwtService jwt;
+
+    @Test
+    void zeroCursorStartsAscendingCatchUpAndNegativeCursorIsRejected() throws Exception {
+        long seller = user("游标卖家");
+        long buyer = user("游标买家");
+        long product = productService.create(new CreateProductRequest(1L, "空会话追赶", "游标测试",
+                BigDecimal.TEN, ConditionLevel.GOOD), seller);
+        long conversation = messagingService.start(
+                new StartConversationRequest(ConversationContextType.PRODUCT, product), buyer).id();
+        String token = "Bearer " + jwt.issue(buyer).accessToken();
+        String path = "/api/conversations/" + conversation + "/messages";
+        mvc.perform(get(path).param("afterId", "0").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        var first = messagingService.send(conversation, seller, "第一条");
+        var second = messagingService.send(conversation, buyer, "第二条");
+        mvc.perform(get(path).param("afterId", "0").param("size", "1").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(first.id()))
+                .andExpect(jsonPath("$.hasMore").value(true));
+        mvc.perform(get(path).param("afterId", String.valueOf(first.id())).param("size", "1")
+                        .header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(second.id()))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get(path).param("afterId", "-1").header("Authorization", token))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("beforeId", "0").header("Authorization", token))
+                .andExpect(status().isBadRequest());
+    }
 
     @Test
     void participantsCanPersistReadAndPageMessagesButThirdUserCannotReadThem() {
