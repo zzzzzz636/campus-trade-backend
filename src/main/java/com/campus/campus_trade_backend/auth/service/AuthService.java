@@ -85,6 +85,7 @@ public class AuthService {
 
     @Transactional
     public void changePassword(long userId, String oldPassword, String newPassword) {
+        PasswordPolicy.requireValidNewPassword(newPassword);
         UserEntity user = userMapper.findById(userId);
         if (user == null || !"ACTIVE".equals(user.getStatus())) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号不可用");
         if (!passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
@@ -97,6 +98,7 @@ public class AuthService {
 
     @Transactional
     public void resetPassword(String rawEmail, String code, String newPassword) {
+        PasswordPolicy.requireValidNewPassword(newPassword);
         String email = normalizeEmail(rawEmail);
         UserEntity user = userMapper.findByEmail(email);
         if (user == null || !"ACTIVE".equals(user.getStatus())) {

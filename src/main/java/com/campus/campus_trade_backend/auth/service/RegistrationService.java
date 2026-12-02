@@ -16,6 +16,7 @@ public class RegistrationService {
     }
 
     public UserResponse register(RegisterRequest request) {
+        PasswordPolicy.requireValidNewPassword(request.password());
         verificationService.verifyAndConsume(request.email(), request.code());
         return authService.createVerifiedUser(request);
     }

@@ -1,5 +1,6 @@
 import { $, state, toast } from './core.js';
 import { api } from './api.js';
+import { bindPasswordValidation, validateNewPassword } from './password-policy.js';
 
 let hooks = {
   navigate: () => { }, closeDetail: () => { }, loadCategories: async () => { },
@@ -58,6 +59,8 @@ export async function finishLogin(token) {
 }
 
 export function bindAuthEvents() {
+  bindPasswordValidation($('register-form').elements.password);
+  bindPasswordValidation($('reset-form').elements.newPassword);
   $('show-login').addEventListener('click', () => setAuthMode('login'));
   $('show-register').addEventListener('click', () => setAuthMode('register'));
   $('show-reset').addEventListener('click', () => setAuthMode('reset'));
@@ -113,6 +116,7 @@ async function sendVerificationCode(reset = false) {
 async function resetPassword(event) {
   event.preventDefault();
   const form = event.currentTarget;
+  if (!validateNewPassword(form.elements.newPassword)) return;
   const button = form.querySelector('button[type="submit"]');
   const data = new FormData(form);
   button.disabled = true;
@@ -149,6 +153,7 @@ async function login(event) {
 async function register(event) {
   event.preventDefault();
   const formElement = event.currentTarget;
+  if (!validateNewPassword(formElement.elements.password)) return;
   const form = new FormData(event.currentTarget);
   const email = String(form.get('email'));
   const password = String(form.get('password'));

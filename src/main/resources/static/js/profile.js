@@ -1,6 +1,7 @@
 import { $, conditionName, dateTime, el, emptyPhoto, money, statusName, state, toast } from './core.js';
 import { logout } from './auth.js';
 import { api } from './api.js';
+import { bindPasswordValidation, validateNewPassword } from './password-policy.js';
 import { emptyProfile, renderPurchases, renderSales, statusStyle } from './orders-v5.js';
 import { loadConversations } from './messaging.js';
 import { loadFavorites } from './favorites.js';
@@ -77,6 +78,7 @@ export function profileTab(name) {
 }
 
 export function bindProfileEvents() {
+  bindPasswordValidation($('password-form').elements.newPassword);
   for (const kind of ['purchases', 'sales']) {
     for (const status of orderStatuses) {
       const option = el('option', statusName[status] || status);
@@ -117,6 +119,7 @@ export function bindProfileEvents() {
   $('password-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget; const button = form.querySelector('button[type="submit"]');
+    if (!validateNewPassword(form.elements.newPassword)) return;
     button.disabled = true;
     try {
       await api('/api/auth/me/password', { method: 'POST', body: JSON.stringify({
